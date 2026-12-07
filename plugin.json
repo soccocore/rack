@@ -1,0 +1,16 @@
+{
+  "slug": "soccocore",
+  "name": "soccocore",
+  "version": "2.0.0",
+  "license": "GPL-3.0-or-later",
+  "brand": "soccocore",
+  "author": "soccocore",
+  "modules": [
+    {
+      "slug": "OtonalCantus",
+      "name": "Otonal Cantus",
+      "description": "Clocked 8-15 otonal cantus pitch generator",
+      "tags": ["Sequencer", "Random"]
+    }
+  ]
+}
