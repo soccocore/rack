@@ -5,7 +5,6 @@ control voltage. An external clock advances the melody, one note at a time.
 The module can repeat a melody, generate a new one each time through, or stop
 at the end.
 
-
 ## About Otonal Music and Fuxian Counterpoint
 
 *Otonality* is a just-intonation concept named by composer Harry Partch. An
@@ -78,11 +77,6 @@ green and GATE rises to 10 V. If an initial automatic generation is still in
 progress, its first clock is remembered. If you have changed Steps or sent
 RESET before starting, any remembered clock is cleared. Send a new clock after
 the replacement is ready.
-
-> **Pitch CV is not audio.** A VCO continues sounding at its 0 V pitch when
-> OUT is 0 V. Use GATE with a VCA if you want silence when the cantus stops.
-> GATE stays high between notes; use a separate clock or trigger-driven envelope
-> if you want a separate articulation for each note.
 
 ## Steps
 
