@@ -37,6 +37,12 @@ double voltage(int index) {
     return std::log2(double(identity(index)) / 8.) + floorDiv8(index);
 }
 
+static bool validMove(int from, int to) {
+    int distance = std::abs(to - from);
+    return distance >= 1 && distance <= 4 &&
+           1200. * std::abs(voltage(to) - voltage(from)) <= 750.;
+}
+
 bool valid(const Melody& m) {
     if (m.length < kMinNotes || m.length > kMaxNotes ||
         m.pitches[0] != 0 || m.pitches[m.length - 1] != 0 ||
@@ -56,8 +62,7 @@ bool valid(const Melody& m) {
         }
         else if (p == maxPitch)
             ++peakCount;
-        if (i && (p == m.pitches[i - 1] ||
-                  1200. * std::abs(voltage(p) - voltage(m.pitches[i - 1])) > 750.))
+        if (i && !validMove(m.pitches[i - 1], p))
             return false;
     }
     return peakCount == 1 && peakPos > 0 && peakPos < m.length - 1;
@@ -137,8 +142,7 @@ bool generate(int n, std::uint64_t seed, Melody& result) {
                 else if (pos == peakPos) lo = hi = peak;
                 for (int idx = lo; idx <= hi; ++idx) {
                     int move = idx - prev;
-                    if (idx < kLow || idx > kHigh || std::abs(move) < 1 || std::abs(move) > 4 ||
-                        1200. * std::abs(voltage(idx) - voltage(prev)) > 750. ||
+                    if (idx < kLow || idx > kHigh || !validMove(prev, idx) ||
                         (pos != peakPos && idx >= peak))
                         continue;
                     int targetPos = pos < peakPos ? peakPos : n - 2;
@@ -194,6 +198,12 @@ bool generate(int n, std::uint64_t seed, Melody& result) {
     return found;
 }
 
+int stepCount(float knob, float cv, bool connected) {
+    float value = connected ? kMinNotes + std::max(0.f, std::min(10.f, cv)) *
+                                           (kMaxNotes - kMinNotes) / 10.f : knob;
+    return int(std::round(std::max(float(kMinNotes), std::min(float(kMaxNotes), value))));
+}
+
 void Sequencer::offer(const Melody& melody, bool manual) {
     ready = melody;
     hasReady = true;
@@ -206,8 +216,16 @@ void Sequencer::discardReady() {
 }
 
 void Sequencer::clock() {
+    if (ended)
+        return;
     bool boundary = !hasActive || position == active.length - 1;
-    if (hasReady && (!hasActive || readyManual || (newMode && boundary))) {
+    if (hasActive && boundary && mode == Mode::End && !(hasReady && readyManual)) {
+        running = false;
+        ended = true;
+        cv = 0.;
+        return;
+    }
+    if (hasReady && (!hasActive || readyManual || (mode == Mode::New && boundary))) {
         active = ready;
         hasActive = true;
         discardReady();
@@ -216,7 +234,17 @@ void Sequencer::clock() {
     if (hasActive) {
         position = (position + 1) % active.length;
         cv = voltage(active.pitches[position]);
+        running = true;
     }
+}
+
+void Sequencer::rearm() {
+    if (!running) {
+        hasActive = false;
+        position = -1;
+        cv = 0.;
+    }
+    ended = false;
 }
 
 }

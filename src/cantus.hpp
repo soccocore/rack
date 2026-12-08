@@ -30,6 +30,9 @@ double voltage(int index);
 bool valid(const Melody& melody);
 unsigned review(const Melody& melody);
 bool generate(int length, std::uint64_t seed, Melody& result);
+int stepCount(float knob, float cv, bool connected);
+
+enum class Mode { Loop, New, End };
 
 class Sequencer {
 public:
@@ -38,13 +41,16 @@ public:
     bool hasActive = false;
     bool hasReady = false;
     bool readyManual = false;
-    bool newMode = false;
+    Mode mode = Mode::Loop;
+    bool running = false;
+    bool ended = false;
     int position = -1;
     double cv = 0.;
 
     void offer(const Melody& melody, bool manual);
     void discardReady();
     void clock();
+    void rearm();
 };
 
 }

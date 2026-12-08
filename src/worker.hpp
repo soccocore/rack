@@ -56,9 +56,14 @@ public:
 };
 
 class Worker {
+public:
+    using FailureReporter = void (*)(const char* reason);
+
+private:
     SpscQueue<Request, 3> requests;
     SpscQueue<Result, 3> results;
     std::atomic<bool> stop{false};
+    FailureReporter reportFailure;
     std::thread thread;
 
     void run() {
@@ -73,19 +78,27 @@ class Worker {
                 request = newer;
             Result result;
             result.request = request;
+            const char* failure = nullptr;
             try {
-                result.success = generate(request.length, request.seed, result.melody);
+                result.success = generate(request.length, request.seed, result.melody) &&
+                                 valid(result.melody);
+                if (!result.success)
+                    failure = "no valid melody was generated";
             }
-            catch (const std::exception&) {
-                result.success = false;
+            catch (const std::exception& e) {
+                if (reportFailure)
+                    reportFailure(e.what());
             }
+            if (failure && reportFailure)
+                reportFailure(failure);
             while (!stop.load(std::memory_order_acquire) && !results.push(result))
                 std::this_thread::sleep_for(std::chrono::milliseconds(1));
         }
     }
 
 public:
-    Worker() : thread(&Worker::run, this) {}
+    explicit Worker(FailureReporter reporter = nullptr)
+        : reportFailure(reporter), thread(&Worker::run, this) {}
     Worker(const Worker&) = delete;
     Worker& operator=(const Worker&) = delete;
 

@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="230" viewBox="0 0 1000 230" role="img" aria-labelledby="title description">
+  <title id="title">The 8–15 otonal scale on C</title>
+  <desc id="description">Treble clef: C4, D4, E4, F quarter-sharp 4, G4, A quarter-flat 4, B three-quarter-flat 4, B4, and C5. Quarter-tone notation approximates the exact harmonic pitches.</desc>
+  <rect width="1000" height="230" fill="white"/>
+  <g stroke="black" stroke-width="1.5">
+    <path d="M55 50H950 M55 70H950 M55 90H950 M55 110H950 M55 130H950"/>
+    <path d="M55 50V130 M950 50V130" stroke-width="2"/>
+    <path d="M110 150H150"/>
+  </g>
+  <text x="60" y="133" font-family="Segoe UI Symbol, Noto Music, serif" font-size="102">𝄞</text>
+  <g fill="white" stroke="black" stroke-width="3">
+    <ellipse cx="130" cy="150" rx="10" ry="6" transform="rotate(-15 130 150)"/>
+    <ellipse cx="225" cy="140" rx="10" ry="6" transform="rotate(-15 225 140)"/>
+    <ellipse cx="320" cy="130" rx="10" ry="6" transform="rotate(-15 320 130)"/>
+    <ellipse cx="415" cy="120" rx="10" ry="6" transform="rotate(-15 415 120)"/>
+    <ellipse cx="510" cy="110" rx="10" ry="6" transform="rotate(-15 510 110)"/>
+    <ellipse cx="605" cy="100" rx="10" ry="6" transform="rotate(-15 605 100)"/>
+    <ellipse cx="700" cy="90" rx="10" ry="6" transform="rotate(-15 700 90)"/>
+    <ellipse cx="795" cy="90" rx="10" ry="6" transform="rotate(-15 795 90)"/>
+    <ellipse cx="890" cy="80" rx="10" ry="6" transform="rotate(-15 890 80)"/>
+  </g>
+  <g fill="none" stroke="black" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M392 102V138 M384 114L400 110 M384 127L400 123" stroke-width="2.5"/>
+    <path d="M583 80V115 C583 108 578 103 574 103 C570 103 570 109 574 112 C577 114 581 113 583 110" stroke-width="2.5"/>
+    <path d="M667 70V105 C667 98 662 93 658 93 C654 93 654 99 658 102 C661 104 665 103 667 100 M675 70V105 C675 98 680 93 684 93 C688 93 688 99 684 102 C681 104 677 103 675 100" stroke-width="2.5"/>
+    <path d="M770 70V101 M780 78V109 M770 84L780 81 M770 98L780 95" stroke-width="2.5"/>
+  </g>
+  <g fill="black" font-family="Arial, sans-serif" font-size="18" text-anchor="middle">
+    <text x="130" y="189">h8</text>
+    <text x="225" y="189">h9</text>
+    <text x="320" y="189">h10</text>
+    <text x="415" y="189">h11</text>
+    <text x="510" y="189">h12</text>
+    <text x="605" y="189">h13</text>
+    <text x="700" y="189">h14</text>
+    <text x="795" y="189">h15</text>
+    <text x="890" y="189">h16</text>
+    <text x="500" y="219" font-size="15">Quarter-tone accidentals approximate the exact harmonics</text>
+  </g>
+</svg>
