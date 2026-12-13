@@ -1,13 +1,21 @@
 # Note: Otonal Quantizer and Otonal Generator are in development and are not yet published to the VCV Library.
 
-# soccocore Otonal Cantus
+# soccocore Otonal Cantus and Otonal Quantizer
 
 Otonal Cantus is a VCV Rack 2 module that generates melodies using harmonics
 8 through 15 of an overtone series. Clock it to send a held 1 V/octave pitch
 to a VCO, and choose whether to loop, generate a new melody, or stop at the
 end.
 
-The module is in early testing; feedback and bug reports are welcome.
+Otonal Quantizer quantizes a polyphonic 1 V/octave input to the cantus pitch
+plus 1–7 other 8–15 harmonics, chosen in order from a harmony table for each
+cantus pitch.
+
+Otonal Generator generates a 1–15-note chord from a pitch input and the
+harmonic series. Otonal Registers remains available in existing patches as a
+hidden legacy module.
+
+The modules are in early testing; feedback and bug reports are welcome.
 
 ## Features
 
@@ -17,13 +25,15 @@ The module is in early testing; feedback and bug reports are welcome.
 - Use exact harmonic ratios rather than rounding pitches to 12-tone equal
   temperament.
 
-See the [Otonal Cantus manual](MANUAL.md) for a quick-start patch, controls,
+See the [manual](MANUAL.md) for quick-start patches, controls,
 tuning, and musical background.
 
 ## Testing status
 
-Version 2.0.15 has been tested in Rack on Windows, including save/reopen and
-duplication. Native tests and plugin builds have passed on Linux x64, macOS
+Otonal Cantus version 2.0.15 has been tested in Rack on Windows, including
+save/reopen and duplication. Otonal Quantizer, added in 2.1.0, has passed
+native tests and a Linux x64 build but has not yet been tested in Rack.
+Native tests and plugin builds have passed on Linux x64, macOS
 Apple Silicon, and macOS Intel in
 [GitHub Actions](https://github.com/soccocore/rack/actions). Live Rack testing
 on Linux and macOS is still needed.

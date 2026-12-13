@@ -3,3 +3,6 @@
 
 extern rack::Plugin* pluginInstance;
 extern rack::Model* modelOtonalCantus;
+extern rack::Model* modelOtonalQuantizer;
+extern rack::Model* modelOtonalRegisters;
+extern rack::Model* modelOtonalHarmony;
