@@ -1,3 +1,5 @@
+# Note: Otonal Quantizer and Otonal Generator are in development and are not yet published to the VCV Library.
+
 # soccocore Otonal Cantus
 
 Otonal Cantus is a VCV Rack 2 module that generates melodies using harmonics
