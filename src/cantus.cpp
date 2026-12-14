@@ -204,6 +204,11 @@ int stepCount(float knob, float cv, bool connected) {
     return int(std::round(std::max(float(kMinNotes), std::min(float(kMaxNotes), value))));
 }
 
+std::array<int, 4> stepDisplayDigits(int current, int total) {
+    return {{current < 10 ? -1 : current / 10, current == 0 ? -2 : current % 10,
+             total < 10 ? total : total / 10, total < 10 ? -1 : total % 10}};
+}
+
 void Sequencer::offer(const Melody& melody, bool manual) {
     ready = melody;
     hasReady = true;

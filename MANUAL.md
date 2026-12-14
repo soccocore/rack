@@ -1,18 +1,38 @@
-# Otonal Cantus
+# soccocore Otonal Modules
 
-Otonal Cantus generates a melody and sends its pitches to a VCO as 1 V/octave
-control voltage. An external clock advances the melody, one note at a time.
-The module can repeat a melody, generate a new one each time through, or stop
-at the end.
+Three complementary modules explore melodies and harmonies drawn from a
+shared harmonic series:
 
-## About Otonal Music and Fuxian Counterpoint
+- **Otonal Cantus** creates a clocked foundational melody, or *cantus firmus*.
+- **Otonal Quantizer** snaps incoming pitches to selected notes of the
+  otonal h8–h15 scale, enabling additional melodic voices inspired by species
+  counterpoint.
+- **Otonal Generator** creates polyphonic chords directly from selected
+  harmonics, extending the available range down to h1.
+
+Together, they provide a way to build harmonies from different selected
+pitches of the otonal h8–h15 scale and its lower-register relatives. The
+harmonic-selection approach favors low summed Tenney harmonic distances:
+simple frequency relationships rather than equal-tempered chord shapes.
+The modules' roles and selection methods differ, as explained below.
+
+# Music theory
+
+## The overtone scale
 
 *Otonality* is a just-intonation concept named by composer Harry Partch. An
 otonal chord draws its pitches from harmonics (overtones) of a common
-fundamental. This module uses harmonics 8 through 15 of that series as a
-microtonal melodic scale:
+fundamental. The fundamental is **h1**.
+If its frequency is `f`, harmonic `hN` has frequency `N * f`.
+
+Harmonics **8 through 15** form an eight-note scale within one octave;
+**h16** is the octave above h8. Relative to h8, their frequency ratios are
+`8/8`, `9/8`, `10/8`, through `15/8`. These are exact harmonic ratios, not
+approximations to the twelve notes of an equal-tempered keyboard.
 
 ![Treble-clef notation of harmonics 8 through 15 on C, followed by the octave C](res/otonal-scale.svg)
+
+With a VCO at Rack's default tuning, h8 is C4 at 0 V.
 
 | Harmonic | Approximate written note | Frequency (Hz) | Pitch CV (V/oct) |
 | --- | --- | ---: | ---: |
@@ -25,14 +45,79 @@ microtonal melodic scale:
 | 14 | B three-quarter-flat 4 | 457.84 | 0.807355 |
 | 15 | B4 | 490.55 | 0.906891 |
 
-*Fuxian counterpoint* refers to principles of species counterpoint associated
-with Austrian composer and theorist Johann Joseph Fux and his 1725 treatise
-*Gradus ad Parnassum*. Rather than treating harmony as a sequence of vertical
-chords (like modern Roman numeral analysis or functional harmony), Fuxian
-harmony emerges from the horizontal interaction of independent melodic lines.
-A *cantus firmus* is a foundational melody to which other lines can be added.
+The pitch voltage of harmonic `hN` is `log2(N / 8)` volts. Thus h1 is
+-3 V, h8 is 0 V, and h16 is 1 V. Otonal Cantus and Otonal Quantizer use the
+h8–h15 scale with octave copies. Otonal Generator can select the actual
+harmonics h1–h15, including notes below that scale.
 
-This generator adapts cantus firmus ideas to the 8–15 scale; it creates one
+## Tenney's harmonic distance and our selection method
+
+James Tenney developed a model of *harmonic space*, in which pitches are
+related through the prime factors of their frequency ratios. In
+[*John Cage and the Theory of Harmony* (1983)](https://www.plainsound.org/pdfs/JC&ToH.pdf),
+he describes *harmonic distance* as a shortest-path distance in that space.
+It is distinct from the ordinary pitch-height distance measured in cents.
+For a frequency ratio reduced to relatively prime positive integers `a/b`,
+the distance can be expressed, using base-two logarithms, as:
+
+`D = log2(a * b)`
+
+A lower value means a simpler ratio. For example, h8 and h12 have the
+frequency ratio `12/8 = 3/2`, so their distance is `log2(3 * 2)`, about
+2.585. For h8 and h11, the ratio is `11/8`, giving `log2(11 * 8)`, about
+6.459. The h8–h12 relationship therefore has a smaller harmonic distance.
+We use smaller distances as a consonance-oriented selection preference.
+
+For this module's chord score, we sum the distances of every distinct pair,
+counting each pair once according to the procedure developed by Tenney in 
+[*On "Crystal Growth" in Harmonic Space*]
+(https://www.plainsound.org/pdfs/CrystalGrowthJTeng.pdf):
+
+`S = D(p1, p2) + D(p1, p3) + D(p2, p3) + ...`
+
+When adding a pitch to an existing group, only its distances to the existing
+pitches change the total. Selecting the candidate with the lowest sum gives
+the **lowest possible total for that next addition**, with the existing group
+held fixed. This is a greedy procedure, not a guarantee of the lowest score
+among all possible chords of the final size. This can favor an odd
+harmonic over an even one: h15, for example, forms simple ratios with h10 and
+h12, so harmonic number or even/odd status alone does not determine the order.
+
+Tenney connected harmonic relations with questions of musical perception;
+we should not reduce his broader ideas to a universal "consonance calculator."
+The distance formula used here measures ratio complexity, not acoustic
+roughness or a guarantee of how consonant a sound will seem. Sine waves
+make the selected frequency relationships easy to hear; richer oscillator
+spectra introduce additional relationships between their own partials.
+
+## Species counterpoint and cantus firmus
+
+These modules apply these rules for measuring consonance to a compositional 
+system inspired by *species counterpoint*. Species counterpoint is a pedagogical 
+approach to combining independent melodic lines, using progressively different 
+rhythmic relationships against a foundational melody called a *cantus firmus*. 
+It considers both the shape of each line and the intervals formed between lines. 
+Rather than organizing music chiefly as a succession of chord labels, as in 
+modern Roman-numeral or functional-harmony analysis, it emphasizes the 
+interaction of melodic voices.
+
+Otonal Cantus supplies one foundational line. Otonal Quantizer can help shape
+additional voices around it, and Otonal Generator provides another way to
+explore vertical combinations. The modules do not enforce the full rhythmic,
+voice-leading, and inter-voice rules of any particular species by themelves, but
+combined with generative melody generator modules or sequencer modules, something
+similar can be achieved.
+
+# Otonal Cantus
+
+Otonal Cantus generates a melody and sends its pitches to a VCO as 1 V/octave
+control voltage. An external clock advances the melody, one note at a time.
+The module can repeat a melody, generate a new one each time through, or stop
+at the end.
+
+## Melodic rules and preferences
+
+Otonal Cantus adapts cantus firmus ideas to the 8–15 scale; it creates one
 melodic line, not a complete counterpoint. Its required rules are:
 
 - Use 3–64 notes from the 8–15 scale, including octave copies where needed.
@@ -59,34 +144,29 @@ be especially difficult to satisfy. These are preferences at every length, not
 strict rules that suddenly switch off for short melodies; the required rules
 above still apply. The three-note result is h8–h9–h8.
 
-## Quick start
+## Quick start - Creating a cantus firmus
 
 1. Add **soccocore Otonal Cantus**, a clock, a VCO, a VCA, and an audio output
    module to your Rack patch.
-2. Connect the clock's trigger output to **CLOCK**.
-3. Connect **OUT** to the VCO's **1 V/oct** input. Connect the VCO's audio
-   output through the VCA to your audio output.
-4. Connect **GATE** to the VCA's CV input. This keeps the VCA open while the
+2. Set **STEPS** to between 10 and 14 and the switch to **END**.
+3. Connect **GATE** to the VCA's CV input. This keeps the VCA open while the
    cantus is playing and closes it when the cantus stops.
-5. Set **STEPS** to 3 and the switch to **LOOP**. Start the clock. You should
-   hear three pitches repeating: harmonic 8, harmonic 9, harmonic 8.
+4. Connect **OUT** to the VCO's **1 V/oct** input. Connect the VCO's audio
+   output through the VCA to your audio output.
+5. Connect the clock's trigger output to **CLOCK**. Start the clock. You should
+   hear a melody of the length selected, beginning and ending on the h1 pitch.
 
-On a newly added module, OUT and GATE are 0 V and the bottom status light is
-red. Once the first melody is ready, a clock starts playback; the light turns
-green and GATE rises to 10 V. If an initial automatic generation is still in
-progress, its first clock is remembered. If you have changed Steps or sent
-RESET before starting, any remembered clock is cleared. Send a new clock after
-the replacement is ready.
+To play a new cantus, send a trigger signal to the **RESET** input.
 
 ## Steps
 
 The **STEPS** knob selects a melody length from **3 to 64 notes**. The red
-display shows the selected length. If you change the length while playing,
-the module generates a replacement and starts it on the next clock after it
-is ready. Until then, the current melody continues.
+display shows the current step / selected length, for example ` 4/32`.
+The current step reads `-` before playback and when stopped and the status 
+light at the bottom of the module turns red.
 
-The display shows the *selected* length, so it can temporarily differ from
-the length of the melody currently playing.
+If you change the length while playing, the module generates a replacement 
+cantus and starts it on the next clock.
 
 ### Steps CV
 
@@ -96,13 +176,11 @@ length externally. A connected cable overrides the knob:
 | Input voltage | Selected steps |
 | --- | ---: |
 | 0 V or below | 3 |
-| 5 V | 34 |
 | 10 V or above | 64 |
 
 Voltages between 0 and 10 V are mapped linearly and rounded to the nearest
-whole step. The knob dims while the cable is connected, even if the voltage is
-0 V. You can still adjust it; its setting takes over when you unplug the
-cable. Changing Steps CV while End mode is stopped does not restart playback.
+whole step. The knob dims while the cable is connected. Changing Steps CV 
+in **END** mode after the cantus finishes does not restart playback.
 
 ## Playback modes
 
@@ -110,40 +188,28 @@ The horizontal switch selects the behavior at the end of a melody:
 
 - **LOOP** (left): repeat the current melody.
 - **NEW** (center): prepare another melody and begin it on the clock after
-  the last note. If the replacement is not ready yet, the current melody
-  continues looping until a successor can start at a boundary.
+  the last note.
 - **END** (right): hold the final note until the following clock, then stop.
   OUT and GATE become 0 V and the status light turns red. Further clocks and
   mode changes do not restart the stopped melody; send RESET.
-
-A Steps change or RESET can request a replacement in any mode. If that
-replacement is ready at an End boundary, it starts on that clock rather than
-stopping. If End stops while a replacement is still being prepared, send
-another RESET to rearm it.
 
 ## Inputs and outputs
 
 ### CLOCK
 
-Each rising trigger advances the melody by one note. OUT holds its pitch
-between triggers. A connected signal that is already high must fall and rise
-again to produce a new trigger.
+Each rising trigger advances the melody by one note. A connected signal that 
+is already high must fall and rise again to produce a new trigger.
 
 ### RESET
 
-A rising trigger requests a freshly generated melody. While playing, the
-current melody continues until the replacement is ready; the next clock then
-starts the new melody at its first note.
-
-When stopped, RESET rearms the module and requests a new melody, but does not
-start playback by itself. Send a clock after the replacement is ready. If a
-clock arrives before it is ready, send another clock afterward. If RESET and
-CLOCK arrive together during playback, CLOCK advances the current melody.
-Generating a new melody can produce the same result as before.
+A rising trigger requests a freshly generated melody and rearms playback.
+RESET alone does not change the current pitch. The first following CLOCK begins
+a new cantus.
 
 Saving a patch preserves the active melody and playback position. If you save
 with a Steps change or RESET replacement still pending, the module generates
-that replacement again when the patch reopens.
+that replacement again when the patch reopens. A pending RESET also preserves
+its clock count and begins a new cantus on the next clock.
 
 ### OUT
 
@@ -151,8 +217,8 @@ OUT provides a held **1 V/octave pitch CV** for a VCO. Harmonic 8 is 0 V,
 normally C4 with a VCO at Rack's default tuning. Some notes, including the
 harmonic 15 below the root, use negative voltages.
 
-OUT is also 0 V when stopped. Because 0 V is a valid pitch while playing,
-use GATE or the status light to tell whether the module is running.
+OUT holds a 0 V when stopped. Because 0 V is a valid pitch while playing,
+use GATE to end a cantus.
 
 ### GATE and status light
 
@@ -175,28 +241,61 @@ stopped. GATE does not pulse for individual notes.
 
 # Otonal Quantizer
 
-Otonal Quantizer snaps any 1 V/octave pitch to a subset of the 8–15 otonal
-scale. The subset is chosen around a **root**, normally the *cantus firmus* from
-Otonal Cantus: for each root pitch, a fixed harmony table lists the other pitches in the order they are enabled.
+With **DENSITY** turned fully clockwise, the module works as a quantizer,
+quantizing incoming 1 V/octave signal to the nearest otonal pitch. 
 
-## Quick start
+When **DENSITY** is set to a lower number, the module quantizes the incoming
+1 V/octave signal to the pitches most consonant to the root input, using 
+the Tenney formula. If the output of a **Otonal Cantus** module is connected
+to the **ROOT** input, and the output of a melody generating module triggered
+by the same clock is connected to the **IN**, the outputted melody will be 
+similar to first species counterpoint.
 
-1. Add **soccocore Otonal Quantizer** next to an Otonal Cantus.
-2. Connect Otonal Cantus **OUT** to **ROOT**.
-3. Connect any pitch source, such as a random voltage or an LFO, to **IN**.
-4. Connect **OUT** to a VCO's **1 V/oct** input.
+By connecting a second **Otonal Quantizer** in this manner and connecting the
+**OUT** output of the first quantizer to the **OMIT** input of the second 
+quantizer, a three part harmony with independent voices similar to species
+counterpoint harmony can be created.
 
-With the default settings, an h8 root and a density of three, the output uses
-h8, h12, h10, and h15: the tonic, fifth, major third, and major seventh.
+## Quick start - Creating a 3 part harmony
+
+1. Add three **Otonal Cantus** modules, two **Otonal Quantizers**, three
+   VCOs, three VCAs, and an audio mixer. Choose different VCOs or waveforms to give
+   each voice its own timbre.
+2. Set all three Cantus modules to the same number of **STEPS** and to
+   **END** mode. Connect the same clock to all three **CLOCK** inputs.
+   Send a shared reset trigger to their **RESET** inputs before starting
+   the clock to align their first steps.
+3. Use the first Cantus as the reference voice: connect its **OUT** to
+   both quantizers' **ROOT** inputs and to the first VCO's **1 V/oct** input.
+4. Connect the second Cantus **OUT** to the first quantizer's **IN**, and
+   the third Cantus **OUT** to the second quantizer's **IN**.
+5. Set both quantizers' **DENSITY** knobs to **3**.
+6. Set both quantizers' **OMIT** switches to **ON** to exclude the cantus
+   pitch from the added voices.
+7. Connect the first quantizer's **OUT** to the second quantizer's **OMIT**
+   input to also exclude the first added voice's pitch class.
+8. Connect the first quantizer's **OUT** to the second VCO's **1 V/oct**
+   input and the second quantizer's **OUT** to the third VCO's **1 V/oct**
+   input.
+9. Connect each VCO's audio output to its own VCA's audio input. Connect
+   the first, second, and third Cantus **GATE** outputs to the CV inputs
+   of the corresponding VCAs.
+10. Connect the VCA audio outputs to separate mixer channels and adjust
+    their levels to balance the three voices.
+
+This creates a three-part harmony with a cantus and two added melodic voices.
+The three voices can have different timbres, making each melodic line easier
+to hear; try a sine wave for one voice, a triangle for another, and a saw for
+the third.
 
 ## Controls
 
 ### DENSITY and CV
 
 The **DENSITY** knob selects how many pitches besides the root to enable,
-from **1 to 7**. They are taken in order from the root's row of the harmony
-table below, so 1 adds only the first pitch in the row and 7 enables the whole
-scale.
+from **1 to 7**. They are taken in order from Tenney's sum of harmonic distance
+method as described in the table below, so 1 adds only the first pitch in the 
+row and 7 enables the whole scale.
 
 A cable in the CV input under the knob overrides the knob: 0 V or below selects 1, 5 V
 selects 4, and 10 V or above selects 7, rounded to the nearest whole number.
@@ -230,7 +329,8 @@ takes effect.
 
 The OMIT input takes a polyphonic 1 V/octave signal, such as other voices in
 the patch. While the switch is on, each channel is snapped to its nearest 8–15 harmonic, and
-that harmonic is removed from the enabled pitches in every octave. DENSITY
+that harmonic is removed from the enabled pitches in every octave. The intended purpose
+of the omit input is to ensure that separate voices do not overlap. DENSITY
 still selects from the start of the table row first, so removals can leave
 fewer pitches than the knob shows. The input has no effect while the switch is off.
 With no ROOT cable, the switch removes only pitches supplied to OMIT; if OMIT
@@ -289,15 +389,13 @@ Rack's Fundamental Quantizer:
 
 # Otonal Generator
 
-Otonal Generator (previously Otonal Harmony) generates a polyphonic chord in the fixed C-based harmonic
-series. It is a separate module from Otonal Quantizer. The former Otonal
-Registers prototype is hidden from the module browser but remains available
-to existing patches, without changing their cables.
+Otonal Generator generates a polyphonic chord in the fixed C-based harmonic
+series.
 
-Connect a 1 V/oct pitch to **IN**. Connect **OUT** to a polyphonic
+Connect a 1 V/oct pitch to **ROOT**. Connect **OUT** to a polyphonic
 oscillator, or pair **FIXED** and **GATE** with a polyphonic oscillator and
 envelope or VCA. VCV Split separates a polyphonic cable into individual
-channels; VCV Merge combines channels. The input uses its first
+channels; VCV Merge combines channels. The ROOT input uses its first
 channel and snaps to the nearest harmonic from h1 (-3 V) to h15
 (approximately 0.907 V). Voltages below -3 V select h1. Voltages above 1 V
 are reduced by whole volts into the h8–15 octave before snapping; for example,
@@ -305,10 +403,26 @@ are reduced by whole volts into the h8–15 octave before snapping; for example,
 root is h1. A connected 0 V selects h8. Output pitches use fixed C-based tuning.
 
 **DENSITY** selects 1–15 active notes. By default, the selected root is the
-first note, so density 1 outputs only that harmonic. There is no -4 V note.
+first note, so density 1 outputs only that harmonic.
 The CV input below the knob overrides it: 0 V or below selects 1 note, 5 V
 selects 8, and 10 V or above selects 15, with intermediate values rounded to
 the nearest whole number. The knob dims while the input is connected.
+
+## Quick start
+
+1. Connect an **Otonal Cantus** module's **OUT** to Otonal Generator **ROOT**.
+2. Connect a clock to Cantus **CLOCK** and send a trigger to **RESET** to
+   prepare a melody.
+3. Set the Generator's **DENSITY** to **9**, leaving its density CV input
+   unpatched.
+4. Connect Generator **OUT** to a polyphonic VCO's **1 V/oct** input.
+5. Connect the VCO's polyphonic audio output directly to **Audio-2's** left
+   input and select your audio device.
+6. Start the clock with Audio-2's level low and bring it up gradually: summing nine
+   voices can produce a loud signal.
+
+Each cantus note becomes the root reference for a nine-note harmonic chord.
+Try different VCO waveforms and adjust **DENSITY** to explore the sound.
 
 ## Note order
 
@@ -324,8 +438,6 @@ h12. Increasing density adds one note without removing any existing note
 while the input stays the same. The order is greedy: it minimizes the score
 at each step, not necessarily the total score among all possible chords.
 It is a harmonic-ratio measure, not a physical roughness measurement.
-The former ORDER switch has been removed; older Harmony patches now use
-this single ordering regardless of their saved switch setting.
 
 ## Outputs
 
@@ -336,18 +448,7 @@ Split on each output to connect individual pitch/gate pairs.
 
 **OUT** sends only the selected pitches, sorted from low to high. Adding
 a lower pitch can move other notes to different channel numbers. The GATE
-output matches FIXED channels, not OUT channels. Gates stay high while
-notes are selected; they do not retrigger.
-
-The former PITCH output is now OUT, and the VOICES switch has been removed.
-In existing patches that used FIXED mode, move the PITCH cable to the new FIXED
-output. GATE now uses fixed channel assignments even in patches that used
-DYNAMIC mode; update those connections as needed. The module retains its
-original identity in saved patches despite its new name.
-
-In patches made with the earlier 16-channel version, the removed -4 V root
-was channel 1, so fixed-channel pitch and gate assignments have shifted.
-Saved density values also now select from 1–15 notes.
+output matches FIXED channels, not OUT channels.
 
 ## Harmonic selection
 
@@ -365,70 +466,3 @@ Excluded harmonics are absent from OUT and their FIXED gates are low.
 The display shows harmonics 1–15 from bottom to top. Yellow cells are active,
 gray cells are enabled but inactive, and dark red cells are excluded.
 The red outline marks the root, even if it is excluded.
-
-# Otonal Registers (legacy)
-
-Otonal Registers is a separate, experimental module. Otonal Quantizer remains
-available unchanged, including in existing patches.
-
-The module uses the same fixed C-based tuning as Otonal Quantizer. ROOT selects
-the current harmony; it does not transpose the fundamental. Connect Otonal
-Cantus OUT to ROOT, connect a pitch source to each desired IN, and connect the
-corresponding OUT to a VCO. Each active register has its own polyphonic input
-and output and polyphonic OMIT input. The middle and upper registers also have
-DENSITY knobs and CV inputs.
-
-| Output | Harmonics | Voltages |
-| --- | --- | --- |
-| h1 OUT | 1 | -3 V, always |
-| Low | 2, 3 | -2 V, approximately -1.415 V |
-| Middle | 4, 5, 6, 7 | -1 V to approximately -0.193 V |
-| Upper | 8 through 15 | 0 V to approximately +0.907 V |
-
-Unlike Otonal Quantizer, each active output is limited to its own register:
-each input voltage is shifted by whole volts into that register's octave
-before quantization. For example, 0.585 V, 1.585 V, and -0.415 V all become
-approximately -1.415 V in the low register. Octave boundaries wrap: 0.999 V
-maps near the top of a register, while 1 V maps to its bottom.
-The h1 output is constant and does not have an input or OMIT control.
-
-## ROOT and DENSITY
-
-The shared ROOT input snaps to the nearest 8–15 harmonic in any octave.
-The switch includes the root's octave-equivalent pitch in each register when
-one exists: up is ON, down is OFF. For example, h9 has no octave-equivalent
-in the h2–3 or h4–7 register, so the switch does not remove a pitch there.
-The h1 output is unaffected.
-
-The low register always selects one pitch besides the root. The DENSITY knobs
-select 1–3 pitches besides the root in the middle register and 1–7 in the
-upper register. Where the root belongs to the register, it is selected
-separately when ROOT is on. A connected density CV input overrides its knob,
-mapping 0–10 V across the control's range.
-
-The upper register uses the harmony table from Otonal Quantizer. The low and
-middle registers rank their candidates against the upper register's **enabled**
-pitches after OMIT, rather than its currently sounding pitches. For each
-candidate, each upper pitch's table row gives a rank for the candidate's
-octave-equivalent harmonic; the ranks are summed, with lower totals preferred.
-Ties favor the lower harmonic. If upper OMIT removes every upper choice, the
-ranking uses the upper selection from before omission, just as the upper
-output falls back to that selection.
-
-## OMIT and fallback
-
-Each OMIT input works whenever connected, independently of the ROOT switch.
-Its channels are snapped to the nearest 8–15 pitch class, and matching
-pitches are removed from that register in every octave. Use VCV Merge to
-combine separate mono pitch sources into a polyphonic cable; stacking cables
-on the input adds voltages rather than supplying separate pitches.
-
-If OMIT removes every selected pitch, each output channel holds its last pitch
-if it belongs to that register's selection before omission; otherwise it
-moves to the nearest pitch in that selection. Thus a pitch removed by OMIT can
-still sound as a fallback. Once a pitch is available, the output follows IN.
-
-The displays show harmonics 2–3, 4–7, and 8–15 from left to right, spaced by
-their harmonic pitch intervals. Yellow shows enabled or playing pitches, dark
-red shows pitches removed by OMIT, and the red outline marks the root wherever
-it exists in a register.

@@ -31,6 +31,8 @@ bool valid(const Melody& melody);
 unsigned review(const Melody& melody);
 bool generate(int length, std::uint64_t seed, Melody& result);
 int stepCount(float knob, float cv, bool connected);
+// Negative digit codes: -1 is blank; -2 is a dash for stopped playback.
+std::array<int, 4> stepDisplayDigits(int current, int total);
 
 enum class Mode { Loop, New, End };
 

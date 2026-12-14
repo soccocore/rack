@@ -14,6 +14,8 @@ struct PlaybackSnapshot {
     bool running = false;
     bool ended = false;
     bool manualPending = false;
+    bool resetPending = false;
+    std::int64_t resetClocks = 0;
 };
 
 class PlaybackSnapshots {
@@ -48,6 +50,8 @@ class Controller {
     bool initialized = false;
     bool manualPending = false;
     bool clockPending = false;
+    bool resetPending = false;
+    std::int64_t resetClocks = 0;
     std::uint64_t revision = 0;
     std::uint64_t randomState;
     int length = 12;
@@ -60,6 +64,8 @@ class Controller {
         snapshot.running = seq.running;
         snapshot.ended = seq.ended;
         snapshot.manualPending = manualPending;
+        snapshot.resetPending = resetPending;
+        snapshot.resetClocks = resetClocks;
         snapshots.publish(snapshot);
     }
 
@@ -126,15 +132,17 @@ public:
                 request(false);
         }
         if (resetTrigger) {
-            playbackChanged = !seq.running && (seq.hasActive || seq.ended);
             seq.rearm();
             request(true);
+            resetPending = true;
+            resetClocks = 0;
+            playbackChanged = true;
         }
         if (queued && worker.submit(pending))
             queued = false;
 
         Result result;
-        // A simultaneous clock still belongs to playback before the Reset replacement.
+        // Do not adopt a result from before a simultaneous Reset.
         for (int i = 0; i < 2 && !(resetTrigger && clockTrigger) && worker.receive(result); ++i) {
             if (result.request.revision != revision)
                 continue;
@@ -145,16 +153,50 @@ public:
                 failed = true;
                 manualPending = false;
                 clockPending = false;
+                if (resetPending) {
+                    seq.running = false;
+                    seq.cv = 0.;
+                    resetPending = false;
+                    resetClocks = 0;
+                    playbackChanged = true;
+                }
             }
         }
         if (clockTrigger || (clockPending && seq.hasReady)) {
-            clockPending = !seq.hasActive && !seq.hasReady && !seq.ended &&
-                           !manualPending && !failed;
-            bool ready = seq.hasReady;
-            playbackChanged |= !seq.ended && (seq.hasActive || ready);
-            seq.clock();
-            if (ready && !seq.hasReady)
-                manualPending = false;
+            if (resetPending && !seq.hasReady) {
+                // Count pending clocks without advancing the old melody.
+                if (resetClocks < INT64_MAX)
+                    ++resetClocks;
+                seq.hasActive = false;
+                seq.position = -1;
+                seq.running = true;
+                seq.ended = false;
+                seq.cv = 0.;
+                playbackChanged = true;
+            }
+            else {
+                clockPending = !seq.hasActive && !seq.hasReady && !seq.ended &&
+                               !manualPending && !failed;
+                bool ready = seq.hasReady;
+                playbackChanged |= !seq.ended && (seq.hasActive || ready);
+                seq.clock();
+                if (resetPending && ready) {
+                    if (seq.mode == Mode::End && resetClocks >= seq.active.length) {
+                        seq.position = seq.active.length - 1;
+                        seq.running = false;
+                        seq.ended = true;
+                        seq.cv = 0.;
+                    }
+                    else {
+                        seq.position = int(resetClocks % seq.active.length);
+                        seq.cv = voltage(seq.active.pitches[seq.position]);
+                    }
+                    resetPending = false;
+                    resetClocks = 0;
+                }
+                if (ready && !seq.hasReady)
+                    manualPending = false;
+            }
         }
         if (seq.mode == Mode::New && seq.running && !seq.hasReady && !waiting && !failed)
             request(false);
@@ -163,15 +205,28 @@ public:
     }
 
     bool busy() const { return waiting; }
+    int currentStep() const {
+        if (!seq.running)
+            return 0;
+        if (resetPending && resetClocks > 0) {
+            if (seq.mode == Mode::End)
+                return int(std::min<std::int64_t>(resetClocks, length));
+            return int((resetClocks - 1) % length) + 1;
+        }
+        return seq.position + 1;
+    }
     PlaybackSnapshot snapshot() { return snapshots.read(); }
 
     void restore(const Melody* melody, int position, bool invalid,
-                 bool running = true, bool ended = false, bool replaceOnStart = false) {
+                 bool running = true, bool ended = false, bool replaceOnStart = false,
+                 bool resetOnStart = false, std::int64_t pendingClocks = 0) {
         cancel();
         clockPending = false;
         seq = Sequencer{};
         failed = invalid;
         manualPending = replaceOnStart && !invalid;
+        resetPending = resetOnStart && manualPending;
+        resetClocks = resetPending ? pendingClocks : 0;
         if (melody) {
             seq.active = *melody;
             seq.hasActive = true;
@@ -179,6 +234,13 @@ public:
             seq.running = running && position >= 0;
             seq.ended = ended;
             seq.cv = seq.running ? voltage(melody->pitches[position]) : 0.;
+        }
+        if (resetPending && resetClocks > 0) {
+            seq.hasActive = false;
+            seq.position = -1;
+            seq.running = true;
+            seq.ended = false;
+            seq.cv = 0.;
         }
         initialized = false;
         publishSnapshot();

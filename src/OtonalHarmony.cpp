@@ -33,7 +33,7 @@ struct OtonalHarmony : engine::Module {
         getParamQuantity(DENSITY_PARAM)->snapEnabled = true;
         configParam(UNUSED_ORDER_PARAM, 0.f, 1.f, 0.f, "Legacy order (unused)");
         configParam(UNUSED_POLY_PARAM, 0.f, 1.f, 0.f, "Legacy voices (unused)");
-        configInput(PITCH_INPUT, "Pitch (1 V/oct, first channel)");
+        configInput(PITCH_INPUT, "Root (1 V/oct, first channel)");
         configInput(DENSITY_INPUT, "Density (0-10 V overrides knob with 1-15 notes)");
         configOutput(DYNAMIC_OUTPUT, "Dynamic chord (polyphonic 1 V/oct)");
         configOutput(GATE_OUTPUT, "Fixed harmonic gates (polyphonic 0/10 V)");
@@ -47,7 +47,7 @@ struct OtonalHarmony : engine::Module {
                                                 inputs[PITCH_INPUT].getVoltage());
         if (selectedRoot == 0) {
             if (!invalidInput)
-                WARN("Otonal Generator: non-finite pitch input; holding the last root");
+                WARN("Otonal Generator: non-finite root input; holding the last root");
             invalidInput = true;
             selectedRoot = lastRoot >= 1 ? lastRoot : 1;
         }
@@ -243,7 +243,7 @@ struct OtonalHarmonyWidget : app::ModuleWidget {
         label(12.7, 7.5, titleSize, "otonal");
         label(12.7, 12, titleSize, "generator");
         label(6.9, 80.5, 8, "DENSITY");
-        label(6.9, 106.5, 8, "IN");
+        label(6.9, 106.5, 8, "ROOT");
         nvgFillColor(args.vg, nvgRGB(0, 0, 0));
         label(18.5, 81.9, 8, "FIXED");
         label(18.5, 92.7, 8, "GATE");

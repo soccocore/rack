@@ -17,6 +17,10 @@ int main() {
     assert(stepCount(12.f, 5.f, true) == 34);
     assert(stepCount(12.f, 10.f, true) == 64);
     assert(stepCount(12.f, 12.f, true) == 64);
+    assert((stepDisplayDigits(4, 32) == std::array<int, 4>{{-1, 4, 3, 2}}));
+    assert((stepDisplayDigits(4, 3) == std::array<int, 4>{{-1, 4, 3, -1}}));
+    assert((stepDisplayDigits(12, 64) == std::array<int, 4>{{1, 2, 6, 4}}));
+    assert((stepDisplayDigits(0, 3) == std::array<int, 4>{{-1, -2, 3, -1}}));
     rack::dsp::SchmittTrigger trigger;
     assert(!trigger.process(0.f, .1f, 1.f));
     assert(!trigger.process(.99f, .1f, 1.f));
@@ -145,12 +149,13 @@ int main() {
         assert(controller.seq.hasReady && !controller.seq.running && controller.seq.cv == 0.);
         controller.process(3, Mode::Loop, false, true);
         assert(controller.seq.position == 0 && controller.seq.cv == 0. && controller.seq.running);
+        assert(controller.currentStep() == 1);
         controller.process(64, Mode::Loop, true, true);
-        assert(controller.seq.position == 1 && controller.seq.active.length == 3);
-        assert(controller.seq.cv == voltage(1));
+        assert(controller.seq.position == -1 && !controller.seq.hasActive);
+        assert(controller.seq.cv == 0. && controller.seq.running);
         for (int i = 0; i < 10000; ++i)
             controller.process(4, Mode::Loop, true, true);
-        assert(controller.seq.active.length == 3);
+        assert(!controller.seq.hasActive && controller.seq.cv == 0.);
         deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
         while (!controller.seq.hasReady && std::chrono::steady_clock::now() < deadline) {
             controller.process(4, Mode::Loop, false, false);
@@ -158,7 +163,7 @@ int main() {
         }
         assert(controller.seq.hasReady && controller.seq.ready.length == 4);
         controller.process(4, Mode::Loop, false, true);
-        assert(controller.seq.position == 0 && controller.seq.active.length == 4);
+        assert(controller.seq.position == 1 && controller.seq.active.length == 4);
         Melody saved = controller.seq.active;
         controller.restore(&saved, 2, false);
         assert(controller.seq.position == 2 && controller.seq.cv == voltage(saved.pitches[2]));
@@ -290,9 +295,48 @@ int main() {
         Controller controller(456);
         controller.process(64, Mode::Loop, true, true);
         awaitReady(controller, 64, Mode::Loop);
-        assert(!controller.seq.running && !controller.seq.hasActive);
+        assert(controller.seq.running && !controller.seq.hasActive && controller.seq.cv == 0.);
         controller.process(64, Mode::Loop, false, true);
-        assert(controller.seq.running && controller.seq.position == 0);
+        assert(controller.seq.running && controller.seq.position == 1);
+    }
+    for (Mode mode : {Mode::Loop, Mode::New, Mode::End}) {
+        for (int clocks : {1, 2, 5, 1000000}) {
+            Controller controller(567);
+            // Restoring a pending reset makes clock accounting independent of worker timing.
+            controller.restore(nullptr, -1, false, false, false, true, true, clocks);
+            controller.process(5, mode, false, false);
+            assert(controller.seq.running && controller.seq.cv == 0.);
+            assert(controller.currentStep() == (mode == Mode::End ? std::min(clocks, 5) : (clocks - 1) % 5 + 1));
+            controller.seq.offer(b, true);
+            controller.process(5, mode, false, true);
+            if (mode == Mode::End && clocks >= b.length) {
+                assert(controller.seq.ended && !controller.seq.running && controller.seq.cv == 0.);
+                assert(controller.currentStep() == 0);
+            }
+            else {
+                assert(controller.seq.running && controller.seq.position == clocks % b.length);
+                assert(controller.currentStep() == clocks % b.length + 1);
+                assert(controller.seq.cv == voltage(b.pitches[clocks % b.length]));
+            }
+            assert(!controller.snapshot().resetPending);
+        }
+    }
+    {
+        Controller controller(678);
+        controller.restore(&a, 1, false);
+        controller.process(3, Mode::Loop, true, false);
+        assert(controller.seq.cv == voltage(1));
+        // A second reset and simultaneous clock cannot consume a background result.
+        controller.process(3, Mode::Loop, true, true);
+        assert(controller.seq.running && controller.seq.cv == 0.);
+        auto saved = controller.snapshot();
+        assert(saved.resetPending && saved.resetClocks == 1 && !saved.hasActive);
+        Controller reopened(789);
+        reopened.restore(nullptr, -1, false, false, false, true, saved.resetPending, saved.resetClocks);
+        awaitReady(reopened, 3, Mode::Loop);
+        assert(reopened.seq.cv == 0.);
+        reopened.process(3, Mode::Loop, false, true);
+        assert(reopened.seq.position == 1 && reopened.seq.cv == voltage(1));
     }
     std::cout << "Native cantus, tuning, Schmitt trigger, sequencing and worker tests passed.\n"
               << "1240 generations: "

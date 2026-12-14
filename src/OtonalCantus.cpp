@@ -18,7 +18,7 @@ struct OtonalCantus : engine::Module {
     }};
     dsp::SchmittTrigger clockTrigger;
     dsp::SchmittTrigger resetTrigger;
-    std::atomic<int> selectedSteps{12};
+    std::atomic<unsigned> displayedSteps{12};
     std::atomic<bool> stepsCvActive{false};
 
     OtonalCantus() {
@@ -42,11 +42,12 @@ struct OtonalCantus : engine::Module {
         bool stepsConnected = inputs[STEPS_INPUT].isConnected();
         int steps = cantus::stepCount(params[STEPS_PARAM].getValue(),
                                       inputs[STEPS_INPUT].getVoltage(), stepsConnected);
-        selectedSteps.store(steps, std::memory_order_relaxed);
         stepsCvActive.store(stepsConnected, std::memory_order_relaxed);
         controller.process(steps,
                            static_cast<cantus::Mode>(int(std::round(params[MODE_PARAM].getValue()))),
                            resetEdge, clockEdge);
+        displayedSteps.store((unsigned(controller.currentStep()) << 8) | unsigned(steps),
+                             std::memory_order_relaxed);
         outputs[OUT_OUTPUT].setVoltage(float(controller.seq.cv));
         outputs[GATE_OUTPUT].setVoltage(controller.seq.running ? 10.f : 0.f);
         lights[STATUS_RED].setBrightness(controller.seq.running ? 0.f : 1.f);
@@ -67,6 +68,10 @@ struct OtonalCantus : engine::Module {
         }
         if (state.manualPending)
             json_object_set_new(root, "manualPending", json_true());
+        if (state.resetPending) {
+            json_object_set_new(root, "resetPending", json_true());
+            json_object_set_new(root, "resetClocks", json_integer(state.resetClocks));
+        }
         return root;
     }
 
@@ -81,13 +86,23 @@ struct OtonalCantus : engine::Module {
         json_t* running = json_object_get(root, "running");
         json_t* ended = json_object_get(root, "ended");
         json_t* manualPending = json_object_get(root, "manualPending");
+        json_t* resetPending = json_object_get(root, "resetPending");
+        json_t* resetClocks = json_object_get(root, "resetClocks");
         if (!json_is_object(root) || (manualPending && !json_is_boolean(manualPending))) {
             rejectSavedState();
             return;
         }
         bool replaceOnStart = json_is_true(manualPending);
+        if ((resetPending && !json_is_boolean(resetPending)) ||
+            (resetClocks && (!json_is_integer(resetClocks) || json_integer_value(resetClocks) < 0)) ||
+            (json_is_true(resetPending) && !replaceOnStart)) {
+            rejectSavedState();
+            return;
+        }
+        bool resetOnStart = json_is_true(resetPending);
+        std::int64_t pendingClocks = resetClocks ? json_integer_value(resetClocks) : 0;
         if (!pitches && !position && !running && !ended) {
-            controller.restore(nullptr, -1, false, false, false, replaceOnStart);
+            controller.restore(nullptr, -1, false, false, false, replaceOnStart, resetOnStart, pendingClocks);
             return;
         }
         cantus::Melody melody;
@@ -116,7 +131,7 @@ struct OtonalCantus : engine::Module {
             return;
         }
         melody.warnings = cantus::review(melody);
-        controller.restore(&melody, int(index), false, isRunning, isEnded, replaceOnStart);
+        controller.restore(&melody, int(index), false, isRunning, isEnded, replaceOnStart, resetOnStart, pendingClocks);
     }
 
     void onReset(const ResetEvent& event) override {
@@ -163,22 +178,34 @@ struct StepsDisplay : widget::TransparentWidget {
             {0.f, 6.2f, 1.2f, 3.8f}, {0.f, 1.2f, 1.2f, 3.8f},
             {1.2f, 5.f, 4.f, 1.2f}
         };
-        int value = module ? module->selectedSteps.load(std::memory_order_relaxed) : 12;
-        float left = (box.size.x - 14.8f) / 2.f;
+        unsigned state = module ? module->displayedSteps.load(std::memory_order_relaxed) : (4u << 8) | 32u;
+        auto digits = cantus::stepDisplayDigits(int(state >> 8), int(state & 0xffu));
+        float scale = std::min(1.f, (box.size.x - 4.f) / 38.f);
+        float left = (box.size.x - 38.f * scale) / 2.f;
         float top = (box.size.y - 11.2f) / 2.f;
         nvgSave(args.vg);
-        nvgTranslate(args.vg, left + 1.6f, top);
+        nvgTranslate(args.vg, left + 1.6f * scale, top);
+        nvgScale(args.vg, scale, 1.f);
         nvgSkewX(args.vg, -.14f);
-        for (int digit = 0; digit < 2; ++digit) {
-            unsigned mask = digit == 0 && value < 10 ? 0u : masks[digit == 0 ? value / 10 : value % 10];
+        for (int digit = 0; digit < 4; ++digit) {
+            if (digits[digit] == -1)
+                continue;
+            unsigned mask = digits[digit] == -2 ? 0x40u : masks[digits[digit]];
+            float x = digit * 8.4f + (digit >= 2 ? 4.8f : 0.f);
             for (int segment = 0; segment < 7; ++segment) {
                 nvgBeginPath(args.vg);
-                nvgRoundedRect(args.vg, digit * 8.4f + segments[segment][0],
+                nvgRoundedRect(args.vg, x + segments[segment][0],
                                segments[segment][1], segments[segment][2], segments[segment][3], .4f);
                 nvgFillColor(args.vg, mask & (1u << segment) ? nvgRGB(255, 65, 58) : nvgRGB(48, 8, 8));
                 nvgFill(args.vg);
             }
         }
+        nvgBeginPath(args.vg);
+        nvgMoveTo(args.vg, 17.2f, 11.2f);
+        nvgLineTo(args.vg, 20.2f, 0.f);
+        nvgStrokeColor(args.vg, nvgRGB(255, 65, 58));
+        nvgStrokeWidth(args.vg, 1.2f);
+        nvgStroke(args.vg);
         nvgRestore(args.vg);
     }
 };
@@ -200,8 +227,8 @@ struct OtonalCantusWidget : app::ModuleWidget {
         addChild(logoTransform);
         auto* display = new StepsDisplay;
         display->module = module;
-        display->box.pos = mm2px(Vec(4.12, 17.2));
-        display->box.size = mm2px(Vec(7, 5));
+        display->box.pos = mm2px(Vec(1.62, 17.2));
+        display->box.size = mm2px(Vec(12, 5));
         addChild(display);
         addParam(createParamCentered<StepsKnob>(mm2px(Vec(7.62, 30.9)), module, OtonalCantus::STEPS_PARAM));
         addInput(createInputCentered<PJ301MPort>(mm2px(Vec(7.62, 40.7)), module, OtonalCantus::STEPS_INPUT));
