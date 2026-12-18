@@ -25,6 +25,7 @@ and polyphonic chords driven by a cantus.
 
 ## Version 2.1.1
 
+- Adds Otonal Quantizer and Otonal Generator.
 - Cantus RESET prepares a new melody whose first following clock outputs
   C immediately. While generation is pending, subsequent clocks hold C
   and count toward the melody's playback position.
@@ -38,9 +39,9 @@ The version number applies to the whole plugin, not just Otonal Cantus.
 
 ## Availability and feedback
 
-Otonal Quantizer and Otonal Generator are in development and are not yet
-published to the VCV Library. Pushing this repository does not submit a
-Library update.
+See the [VCV Library](https://library.vcvrack.com/soccocore) for available
+modules and versions. Pushing this repository does not submit a Library
+update.
 
 Feedback and bug reports are welcome. Open an
 [issue](https://github.com/soccocore/rack/issues) and include your operating

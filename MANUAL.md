@@ -70,8 +70,7 @@ We use smaller distances as a consonance-oriented selection preference.
 
 For this module's chord score, we sum the distances of every distinct pair,
 counting each pair once according to the procedure developed by Tenney in 
-[*On "Crystal Growth" in Harmonic Space*]
-(https://www.plainsound.org/pdfs/CrystalGrowthJTeng.pdf):
+[*On "Crystal Growth" in Harmonic Space*](https://www.plainsound.org/pdfs/CrystalGrowthJTeng.pdf):
 
 `S = D(p1, p2) + D(p1, p3) + D(p2, p3) + ...`
 
@@ -154,7 +153,7 @@ above still apply. The three-note result is h8–h9–h8.
 4. Connect **OUT** to the VCO's **1 V/oct** input. Connect the VCO's audio
    output through the VCA to your audio output.
 5. Connect the clock's trigger output to **CLOCK**. Start the clock. You should
-   hear a melody of the length selected, beginning and ending on the h1 pitch.
+   hear a melody of the length selected, beginning and ending on the h8 pitch.
 
 To play a new cantus, send a trigger signal to the **RESET** input.
 
