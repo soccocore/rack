@@ -8,4 +8,5 @@ void init(rack::Plugin* plugin) {
     plugin->addModel(modelOtonalQuantizer);
     plugin->addModel(modelOtonalRegisters);
     plugin->addModel(modelOtonalHarmony);
+    plugin->addModel(modelMotive);
 }

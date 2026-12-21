@@ -6,3 +6,4 @@ extern rack::Model* modelOtonalCantus;
 extern rack::Model* modelOtonalQuantizer;
 extern rack::Model* modelOtonalRegisters;
 extern rack::Model* modelOtonalHarmony;
+extern rack::Model* modelMotive;

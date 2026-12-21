@@ -32,6 +32,12 @@
       "name": "Otonal Generator",
       "description": "Generates a polyphonic chord from the harmonic series",
       "tags": ["Polyphonic"]
+    },
+    {
+      "slug": "Motive",
+      "name": "Otonal Motive",
+      "description": "Internally timed variations of an 8-15 otonal motive",
+      "tags": ["Sequencer", "Random"]
     }
   ]
 }

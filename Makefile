@@ -7,26 +7,217 @@ include $(RACK_DIR)/plugin.mk
 
 TEST_BINARY := build/native-tests
 QUANTIZER_TEST_BINARY := build/quantizer-tests
+MOTIVE_TEST_BINARY := build/motive-tests
+MOTIVE_DIAGNOSTICS_BINARY := build/motive-diagnostics
+MOTIVE_EXPRESSION_DIAGNOSTICS_BINARY := build/motive-expression-diagnostics
+MOTIVE_RHYTHM_DIAGNOSTICS_BINARY := build/motive-rhythm-diagnostics
+MOTIVE_ENGRAVING_TEST_BINARY := build/motive-engraving-tests
+MOTIVE_ENGRAVING_DIAGNOSTICS_BINARY := build/motive-engraving-diagnostics
+MOTIVE_TIME_TEST_BINARY := build/motive-time-tests
+MOTIVE_WRITTEN_TEST_BINARY := build/motive-written-tests
+MOTIVE_R5B_TEST_BINARY := build/motive-r5b-tests
+MOTIVE_R5B_DIAGNOSTICS_BINARY := build/motive-r5b-diagnostics
+MOTIVE_R5C_TEST_BINARY := build/motive-r5c-tests
+MOTIVE_R5C_DIAGNOSTICS_BINARY := build/motive-r5c-diagnostics
+MOTIVE_R6_TEST_BINARY := build/motive-r6-tests
+MOTIVE_R6_COMPARISON_BINARY := build/motive-r6-comparison
+MOTIVE_R6_EXAMPLES_BINARY := build/motive-r6-examples
+MOTIVE_ENGINE_SOURCES := src/motive.cpp src/motive_composer.cpp src/motive_r5b.cpp src/motive_variation.cpp src/motive_hierarchy.cpp src/motive_expression.cpp src/motive_performance.cpp
 ifdef ARCH_WIN
 WIN_THREAD_FLAGS := -static-libgcc -Wl,-Bstatic -lwinpthread -Wl,-Bdynamic
 LDFLAGS += $(WIN_THREAD_FLAGS)
 TEST_LDFLAGS := -static-libstdc++ $(WIN_THREAD_FLAGS)
 TEST_BINARY := $(TEST_BINARY).exe
 QUANTIZER_TEST_BINARY := $(QUANTIZER_TEST_BINARY).exe
+MOTIVE_TEST_BINARY := $(MOTIVE_TEST_BINARY).exe
+MOTIVE_DIAGNOSTICS_BINARY := $(MOTIVE_DIAGNOSTICS_BINARY).exe
+MOTIVE_EXPRESSION_DIAGNOSTICS_BINARY := $(MOTIVE_EXPRESSION_DIAGNOSTICS_BINARY).exe
+MOTIVE_RHYTHM_DIAGNOSTICS_BINARY := $(MOTIVE_RHYTHM_DIAGNOSTICS_BINARY).exe
+MOTIVE_ENGRAVING_TEST_BINARY := $(MOTIVE_ENGRAVING_TEST_BINARY).exe
+MOTIVE_ENGRAVING_DIAGNOSTICS_BINARY := $(MOTIVE_ENGRAVING_DIAGNOSTICS_BINARY).exe
+MOTIVE_TIME_TEST_BINARY := $(MOTIVE_TIME_TEST_BINARY).exe
+MOTIVE_WRITTEN_TEST_BINARY := $(MOTIVE_WRITTEN_TEST_BINARY).exe
+MOTIVE_R5B_TEST_BINARY := $(MOTIVE_R5B_TEST_BINARY).exe
+MOTIVE_R5B_DIAGNOSTICS_BINARY := $(MOTIVE_R5B_DIAGNOSTICS_BINARY).exe
+MOTIVE_R5C_TEST_BINARY := $(MOTIVE_R5C_TEST_BINARY).exe
+MOTIVE_R5C_DIAGNOSTICS_BINARY := $(MOTIVE_R5C_DIAGNOSTICS_BINARY).exe
+MOTIVE_R6_TEST_BINARY := $(MOTIVE_R6_TEST_BINARY).exe
+MOTIVE_R6_COMPARISON_BINARY := $(MOTIVE_R6_COMPARISON_BINARY).exe
+MOTIVE_R6_EXAMPLES_BINARY := $(MOTIVE_R6_EXAMPLES_BINARY).exe
 endif
 ifdef ARCH_LIN
 FLAGS += -pthread
 LDFLAGS += -pthread
 endif
 
+.PHONY: diagnostics
+diagnostics:
+	mkdir -p build
+	$(CXX) -D_USE_MATH_DEFINES -std=c++11 -O2 -Wall -Wextra tests/motive_diagnostics.cpp $(MOTIVE_ENGINE_SOURCES) $(TEST_LDFLAGS) -o $(MOTIVE_DIAGNOSTICS_BINARY)
+
+.PHONY: expression-diagnostics
+expression-diagnostics:
+	mkdir -p build
+	$(CXX) -D_USE_MATH_DEFINES -std=c++11 -O2 -Wall -Wextra tests/motive_expression_diagnostics.cpp $(MOTIVE_ENGINE_SOURCES) $(TEST_LDFLAGS) -o $(MOTIVE_EXPRESSION_DIAGNOSTICS_BINARY)
+
+.PHONY: rhythm-diagnostics
+rhythm-diagnostics:
+	mkdir -p build
+	$(CXX) -D_USE_MATH_DEFINES -std=c++11 -O2 -Wall -Wextra tests/motive_rhythm_diagnostics.cpp $(MOTIVE_ENGINE_SOURCES) $(TEST_LDFLAGS) -o $(MOTIVE_RHYTHM_DIAGNOSTICS_BINARY)
+
+.PHONY: engraving-diagnostics
+engraving-diagnostics:
+	mkdir -p build
+	$(CXX) -D_USE_MATH_DEFINES -std=c++11 -O2 -Wall -Wextra tests/motive_engraving_diagnostics.cpp src/motive_engraving.cpp $(MOTIVE_ENGINE_SOURCES) $(TEST_LDFLAGS) -o $(MOTIVE_ENGRAVING_DIAGNOSTICS_BINARY)
+ifdef CODESIGN
+	$(CODESIGN) $(MOTIVE_ENGRAVING_DIAGNOSTICS_BINARY)
+endif
+
+.PHONY: test-motive-engraving
+test-motive-engraving:
+	mkdir -p build
+	$(CXX) -D_USE_MATH_DEFINES -std=c++11 -O2 -Wall -Wextra tests/test_motive_engraving.cpp src/motive_engraving.cpp $(MOTIVE_ENGINE_SOURCES) $(TEST_LDFLAGS) -o $(MOTIVE_ENGRAVING_TEST_BINARY)
+ifdef CODESIGN
+	$(CODESIGN) $(MOTIVE_ENGRAVING_TEST_BINARY)
+endif
+	./$(MOTIVE_ENGRAVING_TEST_BINARY)
+
+.PHONY: test-motive-time
+test-motive-time:
+	mkdir -p build
+	$(CXX) -std=c++11 -O2 -Wall -Wextra tests/test_motive_time.cpp $(TEST_LDFLAGS) -o $(MOTIVE_TIME_TEST_BINARY)
+	$(CXX) -D_USE_MATH_DEFINES -std=c++11 -O2 -Wall -Wextra tests/test_motive_written.cpp $(MOTIVE_ENGINE_SOURCES) $(TEST_LDFLAGS) -o $(MOTIVE_WRITTEN_TEST_BINARY)
+ifdef CODESIGN
+	$(CODESIGN) $(MOTIVE_TIME_TEST_BINARY)
+	$(CODESIGN) $(MOTIVE_WRITTEN_TEST_BINARY)
+endif
+	./$(MOTIVE_TIME_TEST_BINARY)
+	./$(MOTIVE_WRITTEN_TEST_BINARY)
+
+.PHONY: test-motive-r5b
+test-motive-r5b:
+	mkdir -p build
+	$(CXX) -D_USE_MATH_DEFINES -std=c++11 -O2 -Wall -Wextra tests/test_motive_r5b.cpp $(MOTIVE_ENGINE_SOURCES) $(TEST_LDFLAGS) -o $(MOTIVE_R5B_TEST_BINARY)
+ifdef CODESIGN
+	$(CODESIGN) $(MOTIVE_R5B_TEST_BINARY)
+endif
+	./$(MOTIVE_R5B_TEST_BINARY)
+
+.PHONY: r5b-diagnostics
+r5b-diagnostics:
+	mkdir -p build
+	$(CXX) -D_USE_MATH_DEFINES -std=c++11 -O2 -Wall -Wextra tests/motive_r5b_diagnostics.cpp $(MOTIVE_ENGINE_SOURCES) $(TEST_LDFLAGS) -o $(MOTIVE_R5B_DIAGNOSTICS_BINARY)
+ifdef CODESIGN
+	$(CODESIGN) $(MOTIVE_R5B_DIAGNOSTICS_BINARY)
+endif
+
+.PHONY: r5b-audit
+r5b-audit: r5b-diagnostics
+	mkdir -p build/r5b-audit
+	./$(MOTIVE_R5B_DIAGNOSTICS_BINARY) build/r5b-audit
+
+.PHONY: test-motive-r5c
+test-motive-r5c:
+	mkdir -p build
+	$(CXX) -D_USE_MATH_DEFINES -std=c++11 -O2 -Wall -Wextra tests/test_motive_r5c.cpp src/motive_engraving.cpp $(MOTIVE_ENGINE_SOURCES) $(TEST_LDFLAGS) -o $(MOTIVE_R5C_TEST_BINARY)
+ifdef CODESIGN
+	$(CODESIGN) $(MOTIVE_R5C_TEST_BINARY)
+endif
+	./$(MOTIVE_R5C_TEST_BINARY)
+
+.PHONY: r5c-diagnostics
+r5c-diagnostics:
+	mkdir -p build
+	$(CXX) -D_USE_MATH_DEFINES -std=c++11 -O2 -Wall -Wextra tests/motive_r5c_diagnostics.cpp src/motive_engraving.cpp $(MOTIVE_ENGINE_SOURCES) $(TEST_LDFLAGS) -o $(MOTIVE_R5C_DIAGNOSTICS_BINARY)
+ifdef CODESIGN
+	$(CODESIGN) $(MOTIVE_R5C_DIAGNOSTICS_BINARY)
+endif
+
+.PHONY: r5c-audit
+r5c-audit: r5c-diagnostics
+	mkdir -p build/r5c-audit
+	./$(MOTIVE_R5C_DIAGNOSTICS_BINARY) build/r5c-audit
+
+# Section 66 comparison: the shared PLAY benchmark compiled against archived R5b sources.
+# Run before r5c-audit so build/r5c-audit/performance-comparison.csv is produced.
+R5B_SRC ?= build/probe/r5b/src
+.PHONY: r5b-benchmark
+r5b-benchmark:
+	mkdir -p build/r5c-audit
+	$(CXX) -D_USE_MATH_DEFINES -std=c++11 -O2 -I$(R5B_SRC) -Itests tests/motive_r5b_benchmark.cpp $(addprefix $(R5B_SRC)/,motive.cpp motive_r5b.cpp motive_hierarchy.cpp motive_expression.cpp motive_performance.cpp) $(TEST_LDFLAGS) -o build/motive-r5b-benchmark$(if $(ARCH_WIN),.exe,)
+ifdef CODESIGN
+	$(CODESIGN) build/motive-r5b-benchmark$(if $(ARCH_WIN),.exe,)
+endif
+	./build/motive-r5b-benchmark$(if $(ARCH_WIN),.exe,) build/r5c-audit/performance-r5b.csv
+
+.PHONY: test-motive-r6
+test-motive-r6:
+	mkdir -p build
+	$(CXX) -D_USE_MATH_DEFINES -std=c++11 -O2 -Wall -Wextra tests/test_motive_r6.cpp $(MOTIVE_ENGINE_SOURCES) $(TEST_LDFLAGS) -o $(MOTIVE_R6_TEST_BINARY)
+ifdef CODESIGN
+	$(CODESIGN) $(MOTIVE_R6_TEST_BINARY)
+endif
+	./$(MOTIVE_R6_TEST_BINARY)
+
+# Matched-seed comparison and listening material. R6_BASELINE_SRC points at archived R5c
+# sources (the review ZIP keeps them in diagnostics/r5c-reference/src) to build the baseline.
+R6_BASELINE_SRC ?= build/r6/r5c-baseline/src
+PYTHON ?= python
+R6_SOURCES = motive_engraving.cpp motive.cpp motive_r5b.cpp motive_variation.cpp motive_hierarchy.cpp motive_expression.cpp motive_performance.cpp
+.PHONY: r6-comparison
+r6-comparison:
+	mkdir -p build/r6/comparison
+	$(CXX) -D_USE_MATH_DEFINES -std=c++11 -O2 -Isrc tests/motive_r6_comparison.cpp $(addprefix src/,$(R6_SOURCES)) src/motive_composer.cpp $(TEST_LDFLAGS) -o $(MOTIVE_R6_COMPARISON_BINARY)
+	$(CXX) -D_USE_MATH_DEFINES -std=c++11 -O2 -I$(R6_BASELINE_SRC) tests/motive_r6_comparison.cpp $(addprefix $(R6_BASELINE_SRC)/,$(R6_SOURCES)) $(TEST_LDFLAGS) -o build/motive-r5c-comparison$(if $(ARCH_WIN),.exe,)
+ifdef CODESIGN
+	$(CODESIGN) $(MOTIVE_R6_COMPARISON_BINARY)
+	$(CODESIGN) build/motive-r5c-comparison$(if $(ARCH_WIN),.exe,)
+endif
+	./build/motive-r5c-comparison$(if $(ARCH_WIN),.exe,) build/r6/comparison/r5c.csv
+	./$(MOTIVE_R6_COMPARISON_BINARY) build/r6/comparison/r6.csv
+	$(PYTHON) tests/motive_r6_compare.py build/r6/comparison/r5c.csv build/r6/comparison/r6.csv build/r6/comparison/summary.md
+
+.PHONY: r6-examples
+r6-examples:
+	mkdir -p build/r6/examples-r6 build/r6/examples-r5c
+	$(CXX) -D_USE_MATH_DEFINES -std=c++11 -O2 -Isrc tests/motive_r6_examples.cpp $(addprefix src/,$(R6_SOURCES)) src/motive_composer.cpp $(TEST_LDFLAGS) -o $(MOTIVE_R6_EXAMPLES_BINARY)
+	$(CXX) -D_USE_MATH_DEFINES -std=c++11 -O2 -I$(R6_BASELINE_SRC) tests/motive_r6_examples.cpp $(addprefix $(R6_BASELINE_SRC)/,$(R6_SOURCES)) $(TEST_LDFLAGS) -o build/motive-r5c-examples$(if $(ARCH_WIN),.exe,)
+ifdef CODESIGN
+	$(CODESIGN) $(MOTIVE_R6_EXAMPLES_BINARY)
+	$(CODESIGN) build/motive-r5c-examples$(if $(ARCH_WIN),.exe,)
+endif
+	./$(MOTIVE_R6_EXAMPLES_BINARY) build/r6/examples-r6 3
+	./build/motive-r5c-examples$(if $(ARCH_WIN),.exe,) build/r6/examples-r5c 3
+
 .PHONY: test
 test:
 	mkdir -p build
 	$(CXX) -D_USE_MATH_DEFINES -std=c++11 -O2 -Wall -Wextra -pthread -I$(RACK_DIR)/include -I$(RACK_DIR)/dep/include tests/test_cantus.cpp src/cantus.cpp $(TEST_LDFLAGS) -o $(TEST_BINARY)
 	$(CXX) -D_USE_MATH_DEFINES -std=c++11 -O2 -Wall -Wextra tests/test_quantizer.cpp src/quantizer.cpp src/registers.cpp src/harmony.cpp src/cantus.cpp $(TEST_LDFLAGS) -o $(QUANTIZER_TEST_BINARY)
+	$(CXX) -D_USE_MATH_DEFINES -std=c++11 -O2 -Wall -Wextra tests/test_motive.cpp $(MOTIVE_ENGINE_SOURCES) $(TEST_LDFLAGS) -o $(MOTIVE_TEST_BINARY)
+	$(CXX) -D_USE_MATH_DEFINES -std=c++11 -O2 -Wall -Wextra tests/test_motive_r5b.cpp $(MOTIVE_ENGINE_SOURCES) $(TEST_LDFLAGS) -o $(MOTIVE_R5B_TEST_BINARY)
+	$(CXX) -D_USE_MATH_DEFINES -std=c++11 -O2 -Wall -Wextra tests/test_motive_r6.cpp $(MOTIVE_ENGINE_SOURCES) $(TEST_LDFLAGS) -o $(MOTIVE_R6_TEST_BINARY)
 ifdef CODESIGN
 	$(CODESIGN) $(TEST_BINARY)
 	$(CODESIGN) $(QUANTIZER_TEST_BINARY)
+	$(CODESIGN) $(MOTIVE_TEST_BINARY)
+	$(CODESIGN) $(MOTIVE_R5B_TEST_BINARY)
+	$(CODESIGN) $(MOTIVE_R6_TEST_BINARY)
 endif
 	./$(TEST_BINARY)
 	./$(QUANTIZER_TEST_BINARY)
+	./$(MOTIVE_TEST_BINARY)
+	./$(MOTIVE_R5B_TEST_BINARY)
+	./$(MOTIVE_R6_TEST_BINARY)
+
+ifdef ARCH_WIN
+.PHONY: test-motive-rack
+test-motive-rack:
+	@test -n "$(RACK_RUNTIME_DIR)" || (echo "Set RACK_RUNTIME_DIR to the installed Rack directory"; exit 1)
+	mkdir -p build
+	$(CXX) -D_USE_MATH_DEFINES -std=c++11 -O2 -Wall -Wextra -Wno-unused-parameter -I$(RACK_DIR)/include -I$(RACK_DIR)/dep/include tests/test_motive_rack.cpp src/motive_engraving.cpp $(MOTIVE_ENGINE_SOURCES) -L$(RACK_DIR) -lRack $(TEST_LDFLAGS) -o build/motive-rack-tests.exe
+ifdef CODESIGN
+	$(CODESIGN) build/motive-rack-tests.exe
+endif
+	PATH="$(RACK_RUNTIME_DIR):$$PATH" ./build/motive-rack-tests.exe
+endif
