@@ -30,7 +30,7 @@ static int ticksOf(const RationalBeat& beat, int resolution) {
     return int(value / beat.denominator());
 }
 
-// Conventional glyphs are standard or dotted values once their tuplet ratios are applied.
+// Conventional glyphs are plain, dotted or double-dotted values once tuplet ratios are applied.
 static void checkWrittenValue(const Layout& l, const Glyph& g) {
     if (g.proportional) {
         assert(!g.rhythm.flags && !g.rhythm.dots && !g.beamed);
@@ -42,8 +42,10 @@ static void checkWrittenValue(const Layout& l, const Glyph& g) {
         assert(g.onset >= tuplet.begin && g.onset + g.rhythm.ticks <= tuplet.end);
         scale *= double(tuplet.actual) / tuplet.normal;
     }
+    assert(g.rhythm.dots >= 0 && g.rhythm.dots <= 2);
     const double written = double(g.rhythm.ticks) / l.resolution * scale;
-    const double power = std::log2(4. / (g.rhythm.dots ? written / 1.5 : written));
+    const double dotted = g.rhythm.dots == 2 ? 1.75 : g.rhythm.dots == 1 ? 1.5 : 1.;
+    const double power = std::log2(4. / (written / dotted));
     assert(std::abs(power - std::round(power)) < 1e-9 && power > -1e-9 && power < 7. + 1e-9);
     assert(g.rhythm.flags == std::max(0, int(std::lround(power)) - 2));
     assert(g.rhythm.tuplet == (g.tuplet >= 0 ? l.tupletGroups[g.tuplet].actual : 0));
@@ -195,6 +197,63 @@ static void addGestural(Score& score, const std::vector<std::pair<int, int>>& sp
     }
 }
 
+// R6.1: each attack or rest takes the single simplest value available, wherever it begins.
+static void checkSimpleSpelling() {
+    struct Case { RationalBeat duration; int dots; };
+    const Case cases[] = {
+        {RationalBeat(3, 8), 1}, {RationalBeat(3, 4), 1}, {RationalBeat(3, 2), 1},
+        {RationalBeat(7, 4), 2}, {RationalBeat(3), 1}, {RationalBeat(7, 2), 2},
+        {RationalBeat(6), 1}, {RationalBeat(7), 2}, {RationalBeat(7, 8), 2}};
+    // Lead-ins place each value on the beat, off the beat, and across beats and groupings.
+    const RationalBeat leads[] = {RationalBeat(1), RationalBeat(1, 2), RationalBeat(1, 4),
+                                  RationalBeat(3, 4), RationalBeat(5, 4)};
+    for (const auto& c : cases)
+        for (const auto& lead : leads)
+            for (bool rest : {false, true}) {
+                // Pad to a whole beat; written lengths are whole half beats.
+                const RationalBeat used = lead + c.duration;
+                const std::int64_t whole = used.numerator() / used.denominator() + 1;
+                Parts parts = {{lead, false}, {c.duration, rest}, {RationalBeat(whole) - used, false}};
+                Score score = writtenScore(parts, -10.);
+                Layout l = layout(score, 284.5f, 177.6f);
+                checkLayout(score, l);
+                int glyphs = 0, dots = -1;
+                for (const auto& g : l.glyphs)
+                    if (g.written == 1) {
+                        ++glyphs;
+                        dots = g.rhythm.dots;
+                        assert(!g.tied && !g.proportional);
+                    }
+                assert(glyphs == 1 && dots == c.dots);
+            }
+    // A value that no single symbol represents still ties, with the fewest symbols.
+    Score five = writtenScore({{RationalBeat(1, 2), false}, {RationalBeat(5, 4), false},
+                               {RationalBeat(1, 4), false}}, -10.);
+    Layout tie = layout(five, 284.5f, 177.6f);
+    checkLayout(five, tie);
+    int pieces = 0;
+    for (const auto& g : tie.glyphs) pieces += g.event == 1;
+    assert(pieces == 2 && tie.ties == 1);
+    // Two attacks of the same pitch are never merged.
+    Score repeated = writtenScore({{RationalBeat(1, 2), false}, {RationalBeat(1, 2), false},
+                                   {RationalBeat(1), false}}, -10.);
+    repeated.events[1].degree = repeated.events[0].degree;
+    Layout separate = layout(repeated, 284.5f, 177.6f);
+    checkLayout(repeated, separate);
+    assert(separate.ties == 0 && separate.glyphs.size() == 3);
+    // Both augmentation dots are drawn beside the notehead, scaled with the staff.
+    Score doubled = writtenScore({{RationalBeat(7, 4), false}, {RationalBeat(1, 4), false}}, -10.);
+    Layout dotsLayout = layout(doubled, 284.5f, 177.6f);
+    const auto& g = dotsLayout.glyphs[0];
+    const float sp = dotsLayout.metrics.spatium;
+    int drawn = 0;
+    for (const auto& p : dotsLayout.primitives)
+        if (p.shape == Shape::Ellipse && p.noteGlyph < 0 && std::abs(p.x2 - .15f * sp) < 1e-5f &&
+            std::abs(p.y1 - (g.y - .15f * sp)) < 1e-4f && p.x1 > g.x)
+            ++drawn;
+    assert(g.rhythm.dots == 2 && drawn == 2);
+}
+
 static void checkTuplets() {
     const int counts[] = {3, 5, 6, 7, 9, 11, 13};
     for (int n : counts) {
@@ -245,7 +304,7 @@ static void checkTuplets() {
                nested.tupletGroups[i].depth == 1);
     assert(hasText(nested, "3:2") && hasText(nested, "5:4") && !hasText(nested, "15"));
 
-    // A quintuplet containing a rest and, at low Complexity, a tie instead of a dotted value.
+    // A quintuplet containing a rest: a dotted value is preferred to a tie at every Complexity.
     Score restScore = writtenScore({{RationalBeat(3, 5), false}, {RationalBeat(1, 5), true},
                                     {RationalBeat(1, 5), false}, {RationalBeat(3), false}}, -10.);
     Layout rest = layout(restScore, 284.5f, 177.6f);
@@ -256,9 +315,9 @@ static void checkTuplets() {
         if (g.tuplet == 0) {
             tied += g.tied;
             rests += g.rest;
-            assert(!g.rhythm.dots);
         }
-    assert(tied == 1 && rests == 1);
+    assert(tied == 0 && rests == 1);
+    assert(rest.glyphs[0].rhythm.dots == 1 && !rest.glyphs[0].tied);
     Score dotted = restScore;
     dotted.settings.complexity = 0.;
     Layout dottedLayout = layout(dotted, 284.5f, 177.6f);
@@ -294,8 +353,9 @@ static void checkSpacingRobustness() {
     checkLayout(shortNote, b);
     std::printf("spatium even %.3f, with one 1/16 note %.3f, crowded %d\n",
                 a.metrics.spatium, b.metrics.spatium, b.crowded);
-    // 7/16 from a 64th position is spelled 64th + 32nd + 16th; the first two heads crowd the outlier.
-    assert(b.glyphs[1].rhythm.ticks == 6 && b.glyphs[2].rhythm.ticks == 12 && b.glyphs[3].rhythm.ticks == 24);
+    // R6.1: 7/16 from a sixteenth position is one double-dotted eighth, not three tied values.
+    assert(b.glyphs[1].event == 1 && b.glyphs[1].rhythm.dots == 2 && !b.glyphs[1].tied &&
+           b.glyphs[2].event == 2);
     assert(b.metrics.spatium >= .8f * a.metrics.spatium);
     assert(b.crowded <= 3 && b.collisionKinds.marks == 0 && b.collisionKinds.beams == 0);
 }
@@ -523,6 +583,7 @@ int main() {
     }
     checkExpressionAndContinuations();
     checkTuplets();
+    checkSimpleSpelling();
     checkProportionalFallback();
     checkSpacingRobustness();
     checkHeading();
@@ -549,9 +610,6 @@ int main() {
         assert(result.outOfBounds == 0 && result.collisionKinds.noteheads <= result.crowded);
         assert(result.collisionKinds.marks == 0 && result.collisionKinds.beams == 0 &&
                result.collisionKinds.hairpins == 0);
-        if (settings.complexity < -3.)
-            for (const auto& g : result.glyphs)
-                assert(!g.rhythm.dots);
         assert(engine.base == before && engine.rng.state == rng);
         ++systems[result.systemCount - 1];
     }

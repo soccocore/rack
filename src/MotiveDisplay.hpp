@@ -156,8 +156,8 @@ struct MotiveDisplay : rack::widget::OpaqueWidget {
     void onEnter(const EnterEvent& e) override {
         OpaqueWidget::onEnter(e);
         tooltip = new rack::ui::Tooltip;
-        tooltip->text = "Click COMPOSE, PLAY or BASE to select a score; ADV opens settings.\n"
-                        "Knob changes select Compose; Commit selects Play.\n"
+        tooltip->text = "Click NEXT, PLAY or CURRENT to select a score; ADV opens settings.\n"
+                        "Knob changes select NEXT; COMMIT selects PLAY.\n"
                         "Hover a note for its exact timing.";
         APP->scene->addChild(tooltip);
     }
@@ -209,10 +209,12 @@ struct MotiveDisplay : rack::widget::OpaqueWidget {
 
     void onHover(const HoverEvent& e) override {
         if (tooltip && e.pos.y < 24.f) {
-            tooltip->text = "COMPOSE: silent live preview. PLAY: actual performance and playhead.\n"
-                            "BASE: committed motive, before Variation.\n"
+            tooltip->text = "NEXT: upcoming motive, previewed and edited by the knobs.\n"
+                            "PLAY: actual performance and playhead.\n"
+                            "CURRENT: committed motive played and varied, before Variation.\n"
                             "ADV: instrument, expression and character settings.\n"
-                            "Knob changes select Compose; Commit selects Play.";
+                            "COMMIT makes NEXT current and composes a new NEXT.\n"
+                            "Knob changes select NEXT; COMMIT selects PLAY.";
         }
         else if (tooltip && screen == MotiveScreen::Advanced) {
             tooltip->text = "Drag a slider to change its value. Double-click to reset it.\n"
@@ -334,7 +336,7 @@ struct MotiveDisplay : rack::widget::OpaqueWidget {
         nvgFillColor(vg, nvgRGB(251, 248, 236));
         nvgFill(vg);
         nvgFontFaceId(vg, APP->window->uiFont->handle);
-        const char* names[] = {"COMPOSE", "PLAY", "BASE", "ADV"};
+        const char* names[] = {"NEXT", "PLAY", "CURRENT", "ADV"};
         const MotiveScreen screens[] = {MotiveScreen::Compose, MotiveScreen::Play,
                                         MotiveScreen::Base, MotiveScreen::Advanced};
         nvgTextAlign(vg, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE);

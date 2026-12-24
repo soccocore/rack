@@ -14,6 +14,19 @@ constexpr double kNestedTupletComplexity = .62;
 // rational operations stay bounded.
 constexpr int kRhythmGrid = 6720;
 
+// R6.1: Complexity scales the influence of Space. There are no written rests at or below -6 V,
+// and Space has its full R6 influence from +2 V. Settings keep the raw Space value; every reader
+// applies this once to the raw value.
+inline double spaceInfluence(double complexity) {
+    const double x = (complexity + 6.) / 8.;
+    return x > 0. ? (x < 1. ? x : 1.) : 0.;
+}
+
+inline double effectiveSpace(const Settings& settings) {
+    const double space = settings.character.space;
+    return (space > 0. ? (space < 1. ? space : 1.) : 0.) * spaceInfluence(settings.complexity);
+}
+
 namespace composer {
 
 // Working memory for one engine's compositions; allocated once, outside the audio path.

@@ -179,7 +179,7 @@ void prepare(const Score& s, VariationMaterial& x) {
     x.high = x.low + s.settings.range;
     x.complexity = unitValue((s.settings.complexity + 10.) / 20.);
     x.attachment = unitValue(s.settings.character.metricAttachment);
-    x.space = unitValue(s.settings.character.space);
+    x.space = effectiveSpace(s.settings);
     x.floor = RationalBeat(1, 16);
     x.baseSilence = RationalBeat();
     x.families = 0;
@@ -1705,7 +1705,7 @@ VariationDistance variationDistance(const Score& base, const Score& varied,
 static double weightFor(const Score& base, VariationStrategy strategy, double v,
                         const VariationMaterial& material) {
     if (v <= 0.) return strategy == VariationStrategy::Exact ? 1. : 0.;
-    const double space = unitValue(base.settings.character.space);
+    const double space = effectiveSpace(base.settings);
     const bool rests = material.baseSilence > RationalBeat();
     const bool budgeted = base.budget.realized != 0;
     const int up = budgeted ? base.budget.maximum - base.count : 1;
@@ -2083,7 +2083,7 @@ double variationCost(const Score& varied, VariationStrategy strategy, double v,
     cost += .3 * std::max(0., baseline.coherence - m.coherence);
     const double silenceTolerance = tolerance(v) * std::max(baseline.silence, .125);
     cost += 1.2 * std::max(0., std::abs(m.silence - baseline.silence) - silenceTolerance);
-    if (varied.settings.character.space <= 0. && m.silence > baseline.silence + 1e-9) cost += 2.;
+    if (effectiveSpace(varied.settings) <= 0. && m.silence > baseline.silence + 1e-9) cost += 2.;
     return cost;
 }
 
@@ -2099,7 +2099,7 @@ bool preservesCommittedIdentity(const Score& base, const Score& varied) {
         return false;
     if (base.budget.realized && (varied.count < base.budget.minimum || varied.count > base.budget.maximum))
         return false;
-    if (base.settings.character.space <= 0. && writtenSilence(varied) > writtenSilence(base) + 1e-12)
+    if (effectiveSpace(base.settings) <= 0. && writtenSilence(varied) > writtenSilence(base) + 1e-12)
         return false;
     return true;
 }

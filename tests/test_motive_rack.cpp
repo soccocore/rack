@@ -97,12 +97,24 @@ static void checkSimultaneousDensityStress() {
     h.module.inputs[Motive::LENGTH_CV_INPUT].setVoltage(10.f);
     h.module.inputs[Motive::COMPLEXITY_CV_INPUT].setVoltage(10.f);
     h.module.inputs[Motive::VARIATION_CV_INPUT].setVoltage(-10.f);
-    std::vector<double> timings;
-    double total = 0.;
+    std::vector<double> timings, following;
+    double total = 0., followingTotal = 0.;
     for (int i = 0; i < 128; ++i) {
         h.module.inputs[Motive::RESET_INPUT].setVoltage(0.f);
         h.module.inputs[Motive::START_INPUT].setVoltage(0.f);
+        // R6.1: the sample after COMMIT composes the new NEXT.
+        const bool composing = h.module.nextPending;
+        const auto before = std::chrono::steady_clock::now();
         h.module.process(h.args);
+        const double next = std::chrono::duration<double, std::micro>(
+            std::chrono::steady_clock::now() - before).count();
+        if (composing) {
+            assert(!h.module.nextPending);
+            if (i > 0)
+                assert(h.module.engine.playing && h.module.engine.performance == h.module.engine.base);
+            following.push_back(next);
+            followingTotal += next;
+        }
         h.module.inputs[Motive::DENSITY_CV_INPUT].setVoltage(float((i * 13) % 21 - 10));
         h.module.inputs[Motive::RESET_INPUT].setVoltage(10.f);
         h.module.inputs[Motive::START_INPUT].setVoltage(10.f);
@@ -121,6 +133,131 @@ static void checkSimultaneousDensityStress() {
     std::printf("Simultaneous Density/COMMIT/PLAY process mean %.1f us, p50 %.1f us, p95 %.1f us, "
                 "p99 %.1f us, worst %.1f us\n",
                 total / timings.size(), timings[63], timings[120], timings[125], timings.back());
+    std::sort(following.begin(), following.end());
+    const std::size_t n = following.size();
+    assert(n >= 127);
+    std::printf("Following sample (new NEXT, playing) mean %.1f us, p50 %.1f us, p95 %.1f us, "
+                "p99 %.1f us, worst %.1f us\n", followingTotal / n, following[n / 2],
+                following[n * 95 / 100], following[n * 99 / 100], following.back());
+}
+
+// R6.1 section 4: CURRENT/NEXT workflow.
+static void checkCommitWorkflow() {
+    Harness h;
+    h.module.inputs[Motive::DENSITY_CV_INPUT].setVoltage(3.f);
+    h.module.inputs[Motive::LENGTH_CV_INPUT].setVoltage(2.f);
+    h.module.inputs[Motive::RESET_INPUT].setVoltage(10.f);
+    h.module.process(h.args);
+    assert(h.module.initialized && h.module.nextPending && !h.module.engine.playing);
+    assert(h.module.engine.base.settings.density == 3.);
+    h.module.inputs[Motive::RESET_INPUT].setVoltage(0.f);
+    h.module.process(h.args);
+    assert(!h.module.nextPending);
+    typedef std::unique_ptr<motive::Score> Owned;
+    auto copy = [](const motive::Score& s) { return Owned(new motive::Score(s)); };
+    Owned current = copy(h.module.engine.base), next = copy(h.module.previewEngine.base);
+    assert(!(*current == *next) && current->settings == next->settings);  // A | B
+
+    std::vector<double> commitTimes, nextTimes;
+    auto timed = [&](std::vector<double>& out) {
+        const auto before = std::chrono::steady_clock::now();
+        h.module.process(h.args);
+        out.push_back(std::chrono::duration<double, std::micro>(
+            std::chrono::steady_clock::now() - before).count());
+    };
+    auto release = [&]() {
+        h.module.inputs[Motive::RESET_INPUT].setVoltage(0.f);
+        h.module.inputs[Motive::START_INPUT].setVoltage(0.f);
+        h.module.params[Motive::RESET_PARAM].setValue(0.f);
+        if (h.module.nextPending) timed(nextTimes);
+        else h.module.process(h.args);
+    };
+    auto commit = [&](bool button, bool play) {
+        const std::uint32_t playbackRng = h.module.engine.rng.state;
+        if (button) h.module.params[Motive::RESET_PARAM].setValue(1.f);
+        else h.module.inputs[Motive::RESET_INPUT].setVoltage(10.f);
+        if (play) h.module.inputs[Motive::START_INPUT].setVoltage(10.f);
+        timed(commitTimes);
+        // The displayed NEXT becomes CURRENT exactly; COMMIT alone never starts playback.
+        assert(h.module.engine.base == *next);
+        assert(h.module.engine.playing == play);
+        if (play) assert(h.module.engine.performance == *next && h.module.engine.noteOn);
+        release();
+        // A fresh NEXT is composed without touching CURRENT, the performance or its RNG.
+        assert(!h.module.nextPending && h.module.engine.base == *next);
+        assert(!(h.module.previewEngine.base == *next));
+        assert(h.module.previewEngine.base.settings == next->settings);
+        if (play) assert(h.module.engine.performance == *next && h.module.engine.playing);
+        assert(h.module.engine.rng.state == playbackRng);
+        *current = *next;
+        *next = h.module.previewEngine.base;
+    };
+    for (int i = 0; i < 2; ++i) {  // PLAY, PLAY: A | B, plays A
+        h.start();
+        assert(h.module.engine.performance == *current && h.module.previewEngine.base == *next);
+    }
+    release();
+    commit(false, false);           // COMMIT: B | C
+    h.start();                      // PLAY: plays B
+    assert(h.module.engine.performance == *current && h.module.previewEngine.base == *next);
+    release();
+    commit(true, false);            // COMMIT (button): C | D
+    commit(false, true);            // COMMIT + PLAY: D | E, plays D
+
+    // Rapid successive commits with constant controls keep producing new compositions.
+    int distinct = 0;
+    for (int i = 0; i < 40; ++i) {
+        const Owned previous = copy(*current);
+        commit(i % 2 == 0, i % 3 == 0);
+        distinct += !(*current == *previous);
+    }
+    assert(distinct >= 38);
+    {
+        // Commit samples here have unchanged controls (no recomposition); a third include PLAY.
+        auto report = [](const char* label, std::vector<double> v) {
+            std::sort(v.begin(), v.end());
+            double sum = 0.;
+            for (double x : v) sum += x;
+            std::printf("%s: %zu samples, mean %.1f us, p50 %.1f us, worst %.1f us\n", label, v.size(),
+                        sum / v.size(), v[v.size() / 2], v.back());
+        };
+        report("COMMIT sample (unchanged controls)", commitTimes);
+        report("Following sample (composes NEXT)", nextTimes);
+    }
+
+    // Changing the composition settings after COMMIT changes NEXT only.
+    h.module.inputs[Motive::COMPLEXITY_CV_INPUT].setVoltage(7.f);
+    for (int i = 0; i < 1000; ++i) h.module.process(h.args);
+    assert(h.module.engine.base == *current);
+    assert(h.module.previewEngine.base.settings.complexity == 7.);
+    *next = h.module.previewEngine.base;
+
+    // COMMIT under continuous modulation samples the controls once (sample-and-hold).
+    for (int i = 0; i < 60; ++i) {
+        for (int k = 0; k < 37; ++k) {
+            h.module.inputs[Motive::DENSITY_CV_INPUT].setVoltage(std::sin(.01f * (i * 37 + k)) * 9.f);
+            h.module.process(h.args);
+        }
+        const motive::Settings sampled = h.module.sampledSettings();
+        h.module.inputs[Motive::RESET_INPUT].setVoltage(10.f);
+        h.module.process(h.args);
+        assert(h.module.engine.base.settings.density == sampled.density);
+        assert(h.module.engine.base == h.module.previewEngine.base && h.module.nextPending);
+        h.module.inputs[Motive::RESET_INPUT].setVoltage(0.f);
+        h.module.process(h.args);
+        assert(!h.module.nextPending && !(h.module.engine.base == h.module.previewEngine.base));
+    }
+
+    // Save and reload keep CURRENT exactly; the reloaded module composes its own NEXT.
+    *current = h.module.engine.base;
+    h.module.publishSnapshot();
+    json_t* saved = h.module.dataToJson();
+    Harness restored;
+    restored.module.dataFromJson(saved);
+    json_decref(saved);
+    assert(restored.module.engine.base == *current);
+    for (int i = 0; i < 1000; ++i) restored.module.process(restored.args);
+    assert(restored.module.engine.base == *current && !restored.module.engine.playing);
 }
 
 static void measureDensePreview() {
@@ -273,9 +410,24 @@ static void checkBpmPrecision() {
     h.module.inputs[Motive::BPM_CV_INPUT].channels = 1;
     h.module.inputs[Motive::BPM_CV_INPUT].setVoltage(1.25f);
     assert(h.module.tempo() == 73.f);
+    // R6.1: the R6 mapping is unchanged from 0 to 10 V and continues below 0 V to 1 BPM.
+    const float volts[] = {0.f, 5.f, 10.f, 12.f, -.1f, -.28f, -.3f, -5.f};
+    const float bpm[] = {15.f, 248.f, 480.f, 480.f, 10.f, 2.f, 1.f, 1.f};
+    for (int i = 0; i < 8; ++i) {
+        h.module.inputs[Motive::BPM_CV_INPUT].setVoltage(volts[i]);
+        assert(h.module.tempo() == bpm[i]);
+    }
     h.module.inputs[Motive::BPM_CV_INPUT].channels = 0;
     h.module.params[Motive::BPM_PARAM].setValue(123.25f);
     assert(h.module.tempo() == 123.f && quantity.getDisplayValueString() == "123");
+    // Knob range 1-480 with a 120 BPM default; values saved by R6 are unchanged.
+    auto* configured = h.module.getParamQuantity(Motive::BPM_PARAM);
+    assert(configured->getMinValue() == 1.f && configured->getMaxValue() == 480.f &&
+           configured->getDefaultValue() == 120.f && configured->snapEnabled);
+    for (float value : {1.f, 2.f, 14.f, 15.f, 480.f}) {
+        h.module.params[Motive::BPM_PARAM].setValue(value);
+        assert(h.module.tempo() == value);
+    }
 }
 
 static void checkComplexityControl() {
@@ -936,15 +1088,18 @@ static void checkPreviewCommit() {
     assert(!(h.module.engine.performance == *preview));
     *snapshot = h.module.snapshots.read();
     assert(snapshot->performance == h.module.engine.performance && snapshot->playing);
-    const auto variation =
+    auto variation =
         std::unique_ptr<motive::Score>(new motive::Score(h.module.engine.performance));
     h.start();
     assert(!(h.module.engine.performance == *variation));
-    assert(h.module.previewEngine.base == *preview);
+    // R6.1: COMMIT replaced NEXT with a fresh composition of the same settings.
+    assert(!(h.module.previewEngine.base == *preview));
+    assert(h.module.previewEngine.base.settings == preview->settings);
+    *variation = h.module.previewEngine.base;
 
     h.module.params[Motive::RESET_PARAM].setValue(1.f);
     h.module.process(h.args);
-    assert(!h.module.engine.playing && h.module.engine.performance == *preview);
+    assert(!h.module.engine.playing && h.module.engine.performance == *variation);
 }
 
 static void checkPlayButton() {
@@ -1180,6 +1335,7 @@ int main(int argc, char** argv) {
     checkCvOverrides();
     checkInstanceAndVariationSampling();
     checkPreviewCommit();
+    checkCommitWorkflow();
     checkPlayButton();
     checkPlaybackHighlight();
     checkEngravingCache();

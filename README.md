@@ -9,13 +9,15 @@ harmonic series:
   its running gate can control a VCA.
 - **Otonal Motive** stores a monophonic motive.
   Press PLAY or send a trigger to start one internally timed performance. The touchscreen-style
-  display has **Compose**, **Play** and **Base** tabs. Play shows the actual
-  performance, including its variation and playhead; Base shows the
-  committed motive before Variation.
-  Length, Density, Complexity, Range and Mode edit a stable, silent preview
-  in Compose. COMMIT stops playback and copies that exact preview into
-  the stored motive and performance. Every PLAY applies Variation;
-  minimum Variation recalls the committed phrase exactly.
+  display has **NEXT**, **PLAY** and **CURRENT** tabs. CURRENT is the
+  committed motive that PLAY performs and varies; NEXT is the upcoming
+  composition, previewed silently and edited by Length, Density, Complexity,
+  Range and Mode. PLAY shows the actual performance, including its variation
+  and playhead. COMMIT stops playback, makes the displayed NEXT the new
+  CURRENT exactly, and composes a fresh NEXT with the same settings, so
+  repeated COMMITs give new motives without touching a knob. COMMIT and PLAY
+  arriving together play the newly committed motive. Every PLAY applies
+  Variation; minimum Variation recalls the committed phrase exactly.
   The R5b development build adds Metric Attachment and Space controls,
   generated metrical and gestural hierarchies, exact written-time subdivision
   and Space-driven written rests. R5c makes Variation hierarchical. Each PLAY
@@ -32,7 +34,11 @@ harmonic series:
   - Complexity selects a rhythmic and melodic vocabulary instead of the number
     of notes.
 
-  See the [R6 implementation report](docs/Motive/R6-IMPLEMENTATION-REPORT.md),
+  **R6.1** extends tempo down to 1 BPM, removes written rests at low
+  Complexity, renames the display states and simplifies rhythmic spelling.
+
+  See the [R6.1 implementation report](docs/Motive/R6.1-IMPLEMENTATION-REPORT.md),
+  the [R6 implementation report](docs/Motive/R6-IMPLEMENTATION-REPORT.md),
   the [R6 design rationale](docs/Motive/R6-DESIGN.md) and the earlier [R5c
   implementation report](docs/Motive/R5C-IMPLEMENTATION-REPORT.md).
 
@@ -44,14 +50,14 @@ harmonic series:
   calculation. DENSITY selects up to 15 notes. Packed OUT, fixed pitch
   channels, and matching fixed gates support different patching approaches.
 
-Turning any of Motive's seven knobs selects Compose; COMMIT by button or
-trigger selects Play. Base is selected only by clicking its tab. Ordinary
+Turning any of Motive's seven knobs selects NEXT; COMMIT by button or
+trigger selects PLAY. CURRENT is selected only by clicking its tab. Ordinary
 CV modulation and PLAY triggers do not change the selected screen.
 
 To get started, connect V/OCT to an oscillator and GATE to an envelope or
-VCA. Adjust the composition controls, press COMMIT to store the silent
-preview, and press PLAY. Turn VAR to change how each performance develops
-from the committed motive.
+VCA. Adjust the composition controls until NEXT shows a motive you like,
+press COMMIT to make it CURRENT, and press PLAY. Turn VAR to change how each
+performance develops from the committed motive.
 
 Motive composes the meter first, then a germ: a short melodic cell bound to a
 rhythmic cell. Later gestures restate it in sequence, inversion, retrograde,
@@ -64,6 +70,10 @@ harmonic colour from the even toward the odd harmonics, but it does not change
 the attack count. Density sets a preferred attack count, with a small permitted
 range at intermediate voltages. The endpoints remain one sustained note and
 four attacks per beat. Space sets written silence, mostly between gestures.
+Complexity scales Space's influence: there are no written rests at or below
+-6 V, where lower Density gives longer notes instead; Space's influence returns
+gradually (25% at -4 V, 50% at -2 V, 75% at 0 V) and is complete from +2 V.
+Articulation is unaffected, and saved motives keep their rests.
 Minimum Variation recalls the written score and hierarchies exactly; maximum
 Variation composes anew within the committed meter and Density budget.
 
@@ -89,7 +99,11 @@ and notation separately. `make test-motive-r6` checks the R6 composer's
 contracts and is also part of `make test`. `make r6-comparison` compares
 matched seeds of the R5c baseline (`R6_BASELINE_SRC`, default
 `build/r6/r5c-baseline/src`) and R6, and writes
-`build/r6/comparison/summary.md`. Set `PYTHON` if `python` is not on the
+`build/r6/comparison/summary.md`. `make r61-engraving` lays out the same grid
+with the archived R6 sources (`R61_BASELINE_SRC`, default
+`build/r61/r6-baseline/src`) and with R6.1 and writes
+`build/r61/summary.md` and side-by-side SVGs in `build/r61/index.html`.
+Set `PYTHON` if `python` is not on the
 shell's PATH. `make r6-examples` writes listings, scores and WAV files for
 listening to both revisions under `build/r6/`. Both targets require archived
 R5c sources, which are not included in the repository.
@@ -132,7 +146,9 @@ recalls within a session. Neither the probe nor its data ships in the plugin.
 
 Motive's display uses logarithmically spaced harmonic staves and the
 StringClef. Scores fit on one or two systems at a shared proportional scale.
-Exact rational durations are spelled with dots, ties and tuplets. A duration
+Exact rational durations are spelled as simply as possible: one plain, dotted
+or double-dotted value wherever the note begins, then tuplets, and ties only
+when no single value fits. Implied beats and bar lines never split a note. A duration
 with no exact conventional spelling is drawn as an exact proportional segment,
 and the heading counts these. Since R6 they are rare in new motives.
 The Play cursor follows the steady beat clock independently of expressive
@@ -142,7 +158,11 @@ On sounding notes, articulation can shorten GATE and TRIG marks each attack.
 Hover a note to see beat values. Motive is 16 HP, with each CV input directly beneath
 its knob. Existing jack and parameter IDs are retained.
 
-Tempo is always whole BPM for knob edits and CV. Older saved motives migrate
+Tempo runs from 1 to 480 BPM, always in whole BPM for knob edits, typed
+values and CV. The BPM CV keeps the earlier mapping (0 V = 15 BPM, 46.5 BPM
+per volt, 10 V = 480 BPM) and continues below 0 V, reaching 1 BPM at -0.3 V.
+Note durations follow tempo; gate gaps, minimum gaps and accent shapes keep
+their physical times. Older saved motives migrate
 to exact written time while preserving pitches, attack count and total length.
 See [Motive decisions](docs/Motive/DECISIONS.md) for R5a timing, persistence,
 the R5c Variation design and the remaining R5 roadmap.

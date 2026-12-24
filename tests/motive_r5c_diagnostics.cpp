@@ -230,7 +230,9 @@ bool writtenValueValid(const Layout& l, const Glyph& g) {
         scale *= double(tuplet.actual) / tuplet.normal;
     }
     const double written = double(g.rhythm.ticks) / l.resolution * scale;
-    const double power = std::log2(4. / (g.rhythm.dots ? written / 1.5 : written));
+    if (g.rhythm.dots < 0 || g.rhythm.dots > 2) return false;
+    const double dotted = g.rhythm.dots == 2 ? 1.75 : g.rhythm.dots == 1 ? 1.5 : 1.;
+    const double power = std::log2(4. / (written / dotted));
     return std::abs(power - std::round(power)) < 1e-9 && power > -1e-9 && power < 7. + 1e-9 &&
            g.rhythm.flags == std::max(0, int(std::lround(power)) - 2);
 }

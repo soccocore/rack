@@ -39,7 +39,7 @@ static void svg(const std::string& name, const Layout& l, const Score& score,
       << "<rect width=\"100%\" height=\"100%\" fill=\"#fbf8ec\"/>\n"
       << "<rect width=\"100%\" height=\"24\" fill=\"#deded3\"/>\n"
       << "<rect x=\"0\" width=\"" << l.width / 4 << "\" height=\"24\" fill=\"#284e55\"/>\n";
-    const char* tabs[] = {"COMPOSE", "PLAY", "BASE", "ADV"};
+    const char* tabs[] = {"NEXT", "PLAY", "CURRENT", "ADV"};
     for (int i = 0; i < 4; ++i)
         f << "<text x=\"" << (i + .5f) * l.width / 4 << "\" y=\"15\" text-anchor=\"middle\""
           << " font-family=\"sans-serif\" font-size=\"10\" fill=\"" << (i ? "#191e23" : "white")

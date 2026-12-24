@@ -1,4 +1,5 @@
 #include "motive_r5b.hpp"
+#include "motive_composer.hpp"
 #include "motive_rhythm.hpp"
 
 #include <algorithm>
@@ -279,7 +280,7 @@ Measures measure(const Score& score, MeasureScope scope) {
     result.silence = writtenSilence.beats() / score.length;
     if (scope == MeasureScope::Variation) return result;
     result.occupancy = writtenSound.beats() / score.length;
-    result.requestedSilence = targetSilenceFraction(score.settings.character.space, .5);
+    result.requestedSilence = targetSilenceFraction(effectiveSpace(score.settings), .5);
     RationalBeat feasibleSilence;
     for (int group = 0; group < score.plan.groups; ++group) {
         const auto& gesture = score.plan.gestures[group];

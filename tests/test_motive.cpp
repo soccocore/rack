@@ -1024,7 +1024,10 @@ static void planCoverage() {
         }
     }
     unsigned families = 0, forms = 0, climaxes = 0, closures = 0;
-    for (int i = 0; i < 3000; ++i) {
+    const unsigned allForms = (1u << int(Form::Count)) - 1;
+    // R6.1 changes the random path of low-Complexity motives (no rests), so the rare Expand form
+    // may need more than 3000 samples; coverage keeps sampling, bounded.
+    for (int i = 0; i < 3000 || (forms != allForms && i < 30000); ++i) {
         settings.density = 0.;
         settings.length = 1. + i % 13;
         settings.complexity = i % 21 - 10.;
@@ -1051,6 +1054,8 @@ static void planCoverage() {
             assert(value >= 0. && value <= 1. && (i % 101 || value == 0.));
     }
     assert(families == (1u << int(Trajectory::Count)) - 1);
+    if (forms != (1u << int(Form::Count)) - 1)
+        std::printf("Forms reached: 0x%x of 0x%x\n", forms, (1u << int(Form::Count)) - 1);
     assert(forms == (1u << int(Form::Count)) - 1);
     assert(climaxes == (1u << int(Climax::Count)) - 1);
     assert(closures == (1u << int(Closure::Count)) - 1);

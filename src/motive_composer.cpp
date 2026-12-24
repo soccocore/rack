@@ -1561,7 +1561,7 @@ void compose(Score& s, const Settings& settings, Rng& rng, const Score* referenc
     s.budget = densityBudget(settings.density, settings.length);
     w.c = unit((settings.complexity + 10.) / 20.);
     w.attachment = unit(settings.character.metricAttachment);
-    w.space = unit(settings.character.space);
+    w.space = effectiveSpace(settings);
     s.written.length = RationalBeat(std::int64_t(std::llround(settings.length * 2.)), 2);
 
     // Metre first.

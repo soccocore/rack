@@ -72,6 +72,10 @@ const std::vector<Value>& writtenValues() {
                 v.units = straight * 3 / 2; v.dots = 1;
                 result.push_back(v);
             }
+            if (straight % 4 == 0) {
+                v.units = straight * 7 / 4; v.dots = 2;
+                result.push_back(v);
+            }
         }
         std::sort(result.begin(), result.end(), [](const Value& a, const Value& b) {
             return a.units > b.units;
@@ -81,10 +85,13 @@ const std::vector<Value>& writtenValues() {
     return values;
 }
 
-// Spells `units` written grid units. Positions are absolute written units; `beat` is the
-// written beat length used for conventional beat-crossing decisions.
+// Spells `units` written grid units with the fewest graphical values: a single plain value,
+// then a single dotted, then a double-dotted value, and only then tied values (R6.1). Beat,
+// grouping and implied bar positions never split a value; they only choose between spellings
+// that already need the same number of tied values. Positions are absolute written units; `beat`
+// is the written beat length.
 bool spell(int units, double offset, double beat, const std::vector<double>& strong,
-           bool rest, bool straightOnly, std::vector<Value>& out) {
+           bool rest, std::vector<Value>& out) {
     out.clear();
     if (units <= 0) return false;
     const auto& table = writtenValues();
@@ -96,21 +103,18 @@ bool spell(int units, double offset, double beat, const std::vector<double>& str
         for (int i = 0; i < int(table.size()); ++i) {
             const auto& v = table[i];
             const int next = at + v.units;
-            if (next > units || !std::isfinite(cost[next]) || (straightOnly && v.dots))
+            if (next > units || !std::isfinite(cost[next]))
                 continue;
             const double start = offset + at, end = start + v.units;
             const double phase = std::fmod(start, beat);
             const bool offBeat = phase > 1e-6 && beat - phase > 1e-6;
             const bool crosses = offBeat &&
                 std::floor(start / beat + 1e-9) != std::floor((end - 1e-6) / beat);
-            double candidate = cost[next] + 3. + .4 * v.dots + (crosses ? 3.5 : 0.);
-            const double base = v.dots ? v.units * 2. / 3. : double(v.units);
-            const double within = std::fmod(phase, base);
-            if (base < beat - 1e-6 && within > 1e-6 && base - within > 1e-6)
-                candidate += .2;
+            // One value costs 3; each dot .4. Metrical tie-breakers stay below one dot.
+            double candidate = cost[next] + 3. + .4 * v.dots + (crosses ? .1 : 0.);
             for (double s : strong)
                 if (s > start + 1e-6 && s < end - 1e-6)
-                    candidate += rest ? 6. : 1.5;
+                    candidate += rest ? .15 : .05;
             if (candidate < cost[at] - 1e-9) {
                 cost[at] = candidate;
                 choice[at] = i;
@@ -815,8 +819,9 @@ Box drawRest(Layout& l, int i, int steps, bool draw) {
         bottom = gy + (1.f + .35f * (g.rhythm.flags - 1)) * sp;
     }
     if (g.rhythm.dots) {
-        if (draw) ellipse(l, g.x + .95f * sp, gy - .15f * sp, .15f * sp, .15f * sp, 0.f, true);
-        right = g.x + 1.1f * sp;
+        for (int dot = 0; draw && dot < g.rhythm.dots; ++dot)
+            ellipse(l, g.x + (.95f + .45f * dot) * sp, gy - .15f * sp, .15f * sp, .15f * sp, 0.f, true);
+        right = g.x + (1.1f + .45f * (g.rhythm.dots - 1)) * sp;
     }
     bounds.left = left; bounds.top = top; bounds.right = right; bounds.bottom = bottom;
     return bounds;
@@ -925,8 +930,8 @@ void drawGlyphs(Layout& l) {
                 line(l, x2, g.y - .35f * sp, x2, g.y + .35f * sp, .10f * sp);
             }
         }
-        if (g.rhythm.dots)
-            ellipse(l, g.x + .95f * sp, g.y - .15f * sp, .15f * sp, .15f * sp, 0.f, true);
+        for (int dot = 0; dot < g.rhythm.dots; ++dot)
+            ellipse(l, g.x + (.95f + .45f * dot) * sp, g.y - .15f * sp, .15f * sp, .15f * sp, 0.f, true);
         if (g.tied && i + 1 < int(l.glyphs.size())) {
             const auto& next = l.glyphs[i + 1];
             float side = g.up ? 1.f : -1.f;
@@ -1511,7 +1516,6 @@ Layout layout(const Score& score, float width, float height) {
     }
     l.shift = notation::octaveShift(score, 0, score.count);
     float low = 0.f, high = 1.f;
-    const bool straightOnly = score.settings.complexity < -3.;
     std::vector<Value> values;
     for (int p = 0; p < int(a.pieces.size()); ++p) {
         const auto& piece = a.pieces[p];
@@ -1551,7 +1555,7 @@ Layout layout(const Score& score, float width, float height) {
                 for (const auto& s : a.strong)
                     strong.push_back((s - b0).beats() * writtenGrid);
             }
-            if (!spell(units, offset, beat, strong, item.rest, straightOnly, values))
+            if (!spell(units, offset, beat, strong, item.rest, values))
                 throw std::logic_error("Motive engraving cannot spell an exact written duration");
             for (std::size_t v = 0; v < values.size(); ++v) {
                 const int ticks = toTicks(RationalBeat(values[v].units, writtenGrid) / scale, R);

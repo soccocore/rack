@@ -177,6 +177,24 @@ endif
 	./$(MOTIVE_R6_COMPARISON_BINARY) build/r6/comparison/r6.csv
 	$(PYTHON) tests/motive_r6_compare.py build/r6/comparison/r5c.csv build/r6/comparison/r6.csv build/r6/comparison/summary.md
 
+# R6.1 engraving comparison against archived R6 sources (the review ZIP keeps them in
+# diagnostics/r6-reference/src). Only identical compositions are compared.
+R61_BASELINE_SRC ?= build/r61/r6-baseline/src
+R61_ENGRAVING_BINARY := build/motive-r61-engraving$(if $(ARCH_WIN),.exe,)
+R61_BASELINE_BINARY := build/motive-r6-engraving$(if $(ARCH_WIN),.exe,)
+.PHONY: r61-engraving
+r61-engraving:
+	mkdir -p build/r61/svg-r6 build/r61/svg-r61
+	$(CXX) -D_USE_MATH_DEFINES -std=c++11 -O2 -Isrc tests/motive_r61_engraving.cpp src/motive_engraving.cpp $(MOTIVE_ENGINE_SOURCES) $(TEST_LDFLAGS) -o $(R61_ENGRAVING_BINARY)
+	$(CXX) -D_USE_MATH_DEFINES -std=c++11 -O2 -I$(R61_BASELINE_SRC) tests/motive_r61_engraving.cpp $(addprefix $(R61_BASELINE_SRC)/,$(R6_SOURCES)) $(R61_BASELINE_SRC)/motive_composer.cpp $(TEST_LDFLAGS) -o $(R61_BASELINE_BINARY)
+ifdef CODESIGN
+	$(CODESIGN) $(R61_ENGRAVING_BINARY)
+	$(CODESIGN) $(R61_BASELINE_BINARY)
+endif
+	./$(R61_BASELINE_BINARY) build/r61/r6.csv build/r61/svg-r6
+	./$(R61_ENGRAVING_BINARY) build/r61/r61.csv build/r61/svg-r61
+	$(PYTHON) tests/motive_r61_compare.py build/r61/r6.csv build/r61/r61.csv build/r61/summary.md build/r61/index.html build/r61/svg-r6 build/r61/svg-r61
+
 .PHONY: r6-examples
 r6-examples:
 	mkdir -p build/r6/examples-r6 build/r6/examples-r5c

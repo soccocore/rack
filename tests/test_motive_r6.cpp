@@ -3,6 +3,7 @@
 // vocabulary, nested cells, determinism).
 #include "../src/motive.hpp"
 #include "../src/motive_composer.hpp"
+#include "../src/motive_performance.hpp"
 
 #include <cassert>
 #include <cmath>
@@ -55,7 +56,7 @@ void invariants() {
         const double c = (complexity + 10.) / 20.;
         for (int i = 0; i < b.written.count; ++i) {
             const auto& e = b.written.events[i];
-            if (space <= 0.) assert(e.kind == WrittenEventKind::Note);
+            if (space <= 0. || complexity <= -6.) assert(e.kind == WrittenEventKind::Note);
             assert(e.duration >= RationalBeat(1, 16));
             assert(kRhythmGrid % e.duration.denominator() == 0 && kRhythmGrid % e.onset.denominator() == 0);
             if (c < kTripletComplexity) {
@@ -152,6 +153,166 @@ void determinism() {
     }
 }
 
+double silenceFraction(const Score& s) {
+    RationalBeat rest;
+    for (int i = 0; i < s.written.count; ++i)
+        if (s.written.events[i].kind == WrittenEventKind::Rest) rest = rest + s.written.events[i].duration;
+    return rest.beats() / s.length;
+}
+
+// R6.1 section 2: Complexity scales Space's influence, in composition and in Variation.
+void complexityGatesSpace() {
+    const double table[][2] = {{-10., 0.}, {-8., 0.}, {-6., 0.}, {-4., .25}, {-2., .5},
+                               {0., .75}, {2., 1.}, {4., 1.}, {10., 1.}};
+    for (const auto& row : table) {
+        assert(std::abs(spaceInfluence(row[0]) - row[1]) < 1e-12);
+        Settings s;
+        s.complexity = row[0];
+        s.character.space = .8;
+        assert(std::abs(effectiveSpace(s) - .8 * row[1]) < 1e-12);
+    }
+    assert(std::abs(spaceInfluence(-5.) - .125) < 1e-12 && std::abs(spaceInfluence(1.) - .875) < 1e-12);
+
+    std::printf("Complexity  mean silence (Space .3 / .7 / 1)  motives with rests\n");
+    std::unique_ptr<Engine> engine, silent;
+    double previous = -1.;
+    for (int complexity = -10; complexity <= 10; complexity += 2) {
+        double silence[3] = {0., 0., 0.};
+        int withRests = 0, cases = 0;
+        const double spaces[] = {.3, .7, 1.};
+        for (int k = 0; k < 3; ++k)
+        for (double length : {2., 4., 8., 16.})
+        for (double density : {-8., -3., 0., 5., 10.})
+        for (double attachment : {0., .6, 1.})
+        for (unsigned seed = 1; seed <= 3; ++seed) {
+            const Settings s = settingsFor(length, density, complexity, 8, attachment, spaces[k], int(seed % 8));
+            const std::uint32_t state = seed * 2246822519u + unsigned(cases) * 31u;
+            engine.reset(new Engine(state));
+            engine->reset(s);
+            const Score& b = engine->base;
+            assert(b.written.events[0].kind == WrittenEventKind::Note);
+            const double fraction = silenceFraction(b);
+            silence[k] += fraction;
+            withRests += fraction > 0.;
+            ++cases;
+            if (complexity <= -6) {
+                // No written rests, and the composition is otherwise exactly the Space 0 one:
+                // articulation and every other decision are untouched.
+                assert(fraction == 0.);
+                silent.reset(new Engine(state));
+                Settings none = s;
+                none.character.space = 0.;
+                silent->reset(none);
+                Score expected = silent->base;
+                expected.settings.character.space = s.character.space;
+                assert(expected == b);
+                // Variation does not add rests either, at any Variation setting.
+                for (double v : {.25, .5, .75, .95, 1.}) {
+                    engine->start(v, 120.);
+                    assert(silenceFraction(engine->performance) == 0.);
+                    assert(engine->performance.written.events[0].kind == WrittenEventKind::Note);
+                }
+            }
+        }
+        for (double& value : silence) value /= cases / 3;
+        std::printf("%+5d V     %.3f / %.3f / %.3f                   %d of %d\n", complexity,
+                    silence[0], silence[1], silence[2], withRests, cases);
+        if (complexity <= -6) assert(withRests == 0);
+        else assert(withRests > 0 && silence[2] + 1e-9 >= .6 * previous);
+        if (complexity > -6 && complexity <= 2) assert(silence[2] > previous);
+        previous = silence[2];
+    }
+}
+
+// Saved and committed material is recalled exactly even where new generation forbids rests.
+void committedRestsPreserved() {
+    int checked = 0;
+    for (unsigned seed = 1; seed <= 40 && checked < 12; ++seed) {
+        Engine composer(seed * 2654435761u);
+        composer.reset(settingsFor(8., 3., 6., 10, .5, .8, int(seed % 8)));
+        Score saved = composer.base;
+        if (silenceFraction(saved) <= 0.) continue;
+        saved.settings.complexity = -8.;  // An R6 motive with rests, saved at low Complexity.
+        Engine engine(seed);
+        engine.commit(saved);
+        engine.start(0., 120.);
+        assert(engine.performance == engine.base && silenceFraction(engine.base) == silenceFraction(saved));
+        for (double v : {.25, .5, .75})
+            for (int repeat = 0; repeat < 3; ++repeat) {
+                engine.start(v, 120.);
+                assert(silenceFraction(engine.performance) <= silenceFraction(saved) + 1e-12);
+                assert(engine.base.written == saved.written);
+            }
+        ++checked;
+    }
+    assert(checked >= 6);
+}
+
+// R6.1 section 1: playback from 1 to 480 BPM, at 48 kHz, including tempo modulation.
+void slowTempoPlayback() {
+    Settings s = settingsFor(4., 2., 2., 10, .6, .5, 3);
+    std::unique_ptr<Engine> engine;
+    Score base;
+    for (unsigned seed = 1; ; ++seed) {
+        engine.reset(new Engine(seed * 362437u));
+        engine->reset(s);
+        if (engine->base.written.count > engine->base.count && engine->base.count >= 4) break;
+    }
+    base = engine->base;
+    const double rate = 48000.;
+    for (double bpm : {1., 2., 5., 10., 15., 60., 120., 480.}) {
+        engine->commit(base);
+        engine->start(0., bpm);
+        const Score& p = engine->performance;
+        const double samplesPerBeat = 60. * rate / bpm;
+        long long sample = 0, gateOn = -1;
+        int attacks = engine->noteOn ? 1 : 0, last = 0;
+        double cursor = 0.;
+        assert(engine->noteOn && engine->gate);
+        while (engine->playing) {
+            ++sample;
+            engine->advance(bpm, rate);
+            assert(std::isfinite(engine->position) && std::isfinite(engine->dynamics));
+            const double score = engine->scorePosition();
+            assert(score + 1e-9 >= cursor && score <= p.length + 1e-9);
+            cursor = score;
+            if (engine->noteOn) {
+                // Each attack sounds on the first sample at or after its performed onset.
+                const double onset = p.interpretation.events[attacks].onset * samplesPerBeat;
+                assert(sample + 1e-10 * samplesPerBeat + 1e-6 >= onset && sample < onset + 1.0001);
+                ++attacks;
+                last = attacks - 1;
+                gateOn = sample;
+            }
+            if (!engine->gate && gateOn >= 0) {
+                // Gate releases inside the note, never after its performed end.
+                assert(sample <= std::ceil(performedNoteEnd(p, last) * samplesPerBeat) + 1);
+                gateOn = -1;
+            }
+        }
+        assert(attacks == p.count && engine->end && !engine->gate);
+        const double expected = p.length * samplesPerBeat;
+        assert(std::abs(sample - expected) <= 1.0001);
+        // The compensated position does not drift over tens of millions of samples.
+        assert(std::abs(engine->position - p.length) < bpm / (60. * rate) + 1e-9);
+        std::printf("%5.0f BPM: %lld samples (%.1f s) for %.1f beats, %d attacks\n", bpm, sample,
+                    sample / rate, p.length, attacks);
+    }
+    // Continuous modulation between 1 and 480 BPM integrates exactly and completes.
+    engine->commit(base);
+    engine->start(0., 60.);
+    double integral = 0.;
+    long long sample = 0;
+    while (engine->playing) {
+        const double bpm = std::round(240.5 + 239.5 * std::sin(sample * 2. * 3.141592653589793 / (rate * 7.)));
+        integral += bpm / (60. * rate);
+        engine->advance(bpm, rate);
+        ++sample;
+        if (engine->playing) assert(std::abs(engine->position - integral) < 1e-9);
+    }
+    assert(engine->end && integral + 1e-9 >= base.length);
+}
+
 }
 
 int main() {
@@ -160,6 +321,9 @@ int main() {
     truthfulRestatements();
     vocabularyOrder();
     determinism();
-    std::printf("Motive R6 composer tests passed.\n");
+    complexityGatesSpace();
+    committedRestsPreserved();
+    slowTempoPlayback();
+    std::printf("Motive R6 and R6.1 composer tests passed.\n");
     return 0;
 }

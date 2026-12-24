@@ -91,10 +91,14 @@ struct Motive : engine::Module {
 
     };
 
+    static constexpr float kMinimumBpm = 1.f;
+    static constexpr float kMaximumBpm = 480.f;
+
     motive::Engine engine{random::u32()};
     motive::Engine previewEngine{random::u32()};
     motive::Settings previewControls;
     bool previewReady = false;
+    bool nextPending = false;
     int displayCountdown = 0;
     MotiveSnapshots snapshots;
     dsp::SchmittTrigger resetTrigger;
@@ -112,9 +116,9 @@ struct Motive : engine::Module {
         config(PARAMS_LEN, INPUTS_LEN, OUTPUTS_LEN, LIGHTS_LEN);
         configSwitch(MODE_PARAM, 0.f, 8.f, 0.f, "Mode", {"8", "9", "10", "11", "12", "13", "14", "15", "Random"});
         configParam(VARIATION_PARAM, -10.f, 10.f, -10.f, "Variation", " V");
-        configButton(RESET_PARAM, "Commit preview (stops playback)");
+        configButton(RESET_PARAM, "Commit NEXT as CURRENT and compose a new NEXT (stops playback)");
         configButton(PLAY_PARAM, "Play one performance");
-        configParam<BpmQuantity>(BPM_PARAM, 15.f, 480.f, 120.f, "Tempo", " BPM")->snapEnabled = true;
+        configParam<BpmQuantity>(BPM_PARAM, kMinimumBpm, kMaximumBpm, 120.f, "Tempo", " BPM")->snapEnabled = true;
         configParam(LENGTH_PARAM, 2.f, 32.f, 8.f, "Length", " beats", 0.f, .5f);
         getParamQuantity(LENGTH_PARAM)->snapEnabled = true;
         configParam(DENSITY_PARAM, -10.f, 10.f, 0.f, "Density", " V");
@@ -143,15 +147,15 @@ struct Motive : engine::Module {
         configParam(SPACE_PARAM, 0.f, 1.f, .3f, "Space", "%", 0.f, 100.f);
         for (int id = GATE_SEPARATION_PARAM; id < PARAMS_LEN; ++id)
             getParamQuantity(id)->randomizeEnabled = false;
-        configInput(MODE_CV_INPUT, "Preview mode (0-10 V overrides knob)");
+        configInput(MODE_CV_INPUT, "NEXT mode (0-10 V overrides knob)");
         configInput(VARIATION_CV_INPUT, "Variation (-10 to +10 V; sampled on start)");
-        configInput(RESET_INPUT, "Commit preview (stops playback)");
+        configInput(RESET_INPUT, "Commit NEXT as CURRENT and compose a new NEXT (stops playback)");
         configInput(START_INPUT, "Play one performance");
-        configInput(BPM_CV_INPUT, "Tempo (0-10 V overrides knob)");
-        configInput(LENGTH_CV_INPUT, "Preview length (0-10 V overrides knob)");
-        configInput(DENSITY_CV_INPUT, "Preview density (-10 to +10 V)");
-        configInput(COMPLEXITY_CV_INPUT, "Preview complexity (-10 to +10 V)");
-        configInput(RANGE_CV_INPUT, "Preview range (0-10 V)");
+        configInput(BPM_CV_INPUT, "Tempo (-0.3 to 10 V overrides knob; 0 V = 15 BPM, 46.5 BPM/V)");
+        configInput(LENGTH_CV_INPUT, "NEXT length (0-10 V overrides knob)");
+        configInput(DENSITY_CV_INPUT, "NEXT density (-10 to +10 V)");
+        configInput(COMPLEXITY_CV_INPUT, "NEXT complexity (-10 to +10 V)");
+        configInput(RANGE_CV_INPUT, "NEXT range (0-10 V)");
         configOutput(PITCH_OUTPUT, "Pitch (1 V/oct)");
         configOutput(TRIG_OUTPUT, "Note trigger");
         configOutput(UNUSED_EOC_OUTPUT, "Unused (formerly end of cycle)");
@@ -197,6 +201,12 @@ struct Motive : engine::Module {
         return s;
     }
 
+    void composeNext() {
+        previewReady = false;
+        nextPending = false;
+        updatePreview();
+    }
+
     bool updatePreview() {
         motive::Settings controls = sampledSettings();
         if (previewReady && controls == previewControls)
@@ -213,11 +223,17 @@ struct Motive : engine::Module {
         return (cvOrKnob(VARIATION_CV_INPUT, VARIATION_PARAM, -10.f, 10.f) + 10.f) / 20.f;
     }
 
+    // R6.1 keeps the R6 CV mapping (0 V = 15 BPM, 46.5 BPM/V) so existing patches play at the same
+    // tempo, and extends it below 0 V to reach 1 BPM.
+    static float tempoFromVoltage(float voltage) {
+        return std::round(bounded(15.f + bounded(voltage, -1.f, 10.f, 0.f) * 46.5f,
+                                  kMinimumBpm, kMaximumBpm, 120.f));
+    }
+
     float tempo() {
-        float bpm = inputs[BPM_CV_INPUT].isConnected()
-            ? 15.f + bounded(inputs[BPM_CV_INPUT].getVoltage(), 0.f, 10.f, 0.f) * 46.5f
-            : bounded(params[BPM_PARAM].getValue(), 15.f, 480.f, 120.f);
-        return std::round(bpm);
+        return inputs[BPM_CV_INPUT].isConnected()
+            ? tempoFromVoltage(inputs[BPM_CV_INPUT].getVoltage())
+            : std::round(bounded(params[BPM_PARAM].getValue(), kMinimumBpm, kMaximumBpm, 120.f));
     }
 
     void suggestScreen(MotiveScreen screen) {
@@ -280,18 +296,30 @@ struct Motive : engine::Module {
         bool playButton = playButtonTrigger.process(params[PLAY_PARAM].getValue(), .1f, 1.f);
         trackKnobs();
         bool changed = false;
+        const bool commit = !initialized || reset || button;
         bool displayTick = --displayCountdown <= 0;
-        if (displayTick) {
+        if (displayTick)
             displayCountdown = std::max(1, int(args.sampleRate / 60.f));
-            changed = updatePreview() || changed;
-        }
-        if (!initialized || reset || button) {
-            updatePreview();
+        if (commit) {
+            // CURRENT becomes the displayed NEXT. Controls changed since the last display refresh
+            // recompose it first (sample-and-hold). The following NEXT is composed on the next
+            // sample, so a simultaneous PLAY does not also wait for a second composition.
+            if (!previewReady || nextPending)
+                composeNext();
+            else
+                updatePreview();
             engine.commit(previewEngine.base);
             initialized = true;
+            nextPending = true;
             trigPulse.reset();
             changed = true;
         }
+        else if (nextPending) {
+            composeNext();
+            changed = true;
+        }
+        else if (displayTick)
+            changed = updatePreview();
         if (reset || button)
             suggestScreen(MotiveScreen::Play);
         if (start || playButton) {
@@ -544,6 +572,7 @@ struct Motive : engine::Module {
         engine.stop();
         initialized = false;
         previewReady = false;
+        nextPending = false;
         knobsReady = false;
         suggestScreen(MotiveScreen::Compose);
         displayCountdown = 0;

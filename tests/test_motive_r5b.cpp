@@ -120,12 +120,22 @@ void generatedTimelineAndSpace() {
         assert(engine.base.written.events[0].duration == RationalBeat(4));
     }
 
+    // R6.1 supersedes R5b: written rests are suppressed at or below -6 V Complexity (Space's
+    // influence returns above it), so high Space at -10 V now yields continuous material.
     Settings lowComplexity;
     lowComplexity.length = 4.;
     lowComplexity.density = 0.;
     lowComplexity.complexity = -10.;
     lowComplexity.character.space = .8;
     bool lowComplexityRest = false;
+    for (unsigned seed = 1; seed <= 80 && !lowComplexityRest; ++seed) {
+        Engine engine(seed * 131u);
+        engine.reset(lowComplexity);
+        for (int i = 0; i < engine.base.written.count; ++i)
+            lowComplexityRest |= engine.base.written.events[i].kind == WrittenEventKind::Rest;
+    }
+    assert(!lowComplexityRest);
+    lowComplexity.complexity = -4.;
     for (unsigned seed = 1; seed <= 80 && !lowComplexityRest; ++seed) {
         Engine engine(seed * 131u);
         engine.reset(lowComplexity);
