@@ -1,7 +1,23 @@
 # soccocore
 
-Four VCV Rack 2 modules for creating melodies and harmonies from the
-harmonic series:
+Five VCV Rack 2 modules for creating melodies and harmonies from the
+harmonic series and performing them on a physically modelled cello:
+
+## Repository and release status
+
+The [VCV Library](https://library.vcvrack.com/soccocore) provides Otonal
+Cantus, Otonal Quantizer and Otonal Motive. This repository contains the
+latest development source, which can differ from the Library release. It
+also includes Otonal Generator and the work-in-progress Bowed Strings R8.2
+module; neither is currently available through the Library. Strings has not
+yet completed listening review. A GitHub push or build does not submit a
+Library update.
+
+The published [manual](MANUAL.md) is unchanged: it currently covers Cantus,
+Quantizer and Generator, but does not yet include Motive or Strings. Motive
+and Strings development documentation is linked below.
+
+## Modules in this repository
 
 - **Otonal Cantus** generates clocked melodies using the octave-equivalent
   h8-15 overtone scale. Choose 3-64 steps, control the length with CV, and
@@ -42,6 +58,65 @@ harmonic series:
   the [R6 design rationale](docs/Motive/R6-DESIGN.md) and the earlier [R5c
   implementation report](docs/Motive/R5C-IMPLEMENTATION-REPORT.md).
 
+- **Bowed Strings** (R8.2, development build) is a physically modelled cello
+  with four strings and a built-in cellist.
+  - A gate draws the bow. V/OCT is continuous, so glides and legato never
+    restart the stroke, and nothing quantizes it.
+  - Four persistent strings with measured properties meet in one bridge and
+    one body. They set each other ringing. Scordatura and pure fifths are in
+    ADV.
+  - The cellist chooses strings, shifts, crosses, plays vibrato, corrects
+    intonation by ear and supports the tone. **Direct** pitch interpretation
+    follows V/OCT exactly.
+  - **FORCE**, **VEL**, **POS** and **INCL** (bow inclination) adjust the
+    player or replace it by CV. POS moves continuously from extreme *sul tasto*
+    to *molto sul ponticello* and beyond. INCL gives crossings and double
+    stops.
+  - Stiffness, damping, body size, body resonance and rosin rebuild the
+    instrument.
+  - One switch with CV input, **CLASS / CONT / ELEC**, sets how far all
+    controls reach: conventional cello, contemporary techniques, or beyond the
+    physical. Single groups and parameters can be given their own range.
+
+  Development documentation:
+
+  - [R8.2 implementation report](docs/Strings/R82-IMPLEMENTATION-REPORT.md):
+    what changed, measurements, limitations;
+  - [parameter ranges](docs/Strings/R82-PARAMETER-RANGES.md): exact limits,
+    equations and CV mappings;
+  - [mathematics](docs/Strings/R82-MATHEMATICS.md);
+  - [listening guide](docs/Strings/R82-LISTENING-GUIDE.md);
+  - earlier reports: [R8.1.1](docs/Strings/R811-IMPLEMENTATION-REPORT.md),
+    [R8.1](docs/Strings/R81-IMPLEMENTATION-REPORT.md),
+    [R8](docs/Strings/R8-IMPLEMENTATION-REPORT.md) and
+    [R7](docs/Strings/R7-IMPLEMENTATION-REPORT.md).
+
+  `make test-strings` runs the contract tests of R8.2 and three null tests,
+  which compare the frozen R8.1.1 engine with frozen R7, R8 and R8.1. They are
+  also part of `make test`. The frozen copies are in `tests/reference`.
+  `make test-strings-rack RACK_RUNTIME_DIR=<Rack folder>` (Windows) tests the
+  module inside Rack's own engine: old presets, cables, bypass.
+
+  `make strings-audit` runs the offline diagnostics on the same DSP code and
+  writes CSV files, benchmarks and the listening package to
+  `build/r82/diagnostics` (`STRINGS_OUT` changes the folder). Single sections
+  run with `build/strings-diagnostics <folder> <section,section>`:
+
+  - `regimes`, `position`: slip regimes and the POSITION continuum;
+  - `tuning`, `onset`, `starts`: settled and early pitch, attacks, stuck notes,
+    how quickly a resting string starts and why;
+  - `identity`, `decay`, `registers`, `held`, `sympathetic`, `crossings`,
+    `inclination`: the four strings, their bridge and the bow across them;
+  - `ranges`: knob laws and the sound at the ends of every range;
+  - `energy`, `numerics`: passivity, contact limits, oversampling;
+  - `bench`: CPU and memory;
+  - `soak` (long runs, `STRINGS_SOAK_MINUTES`) and `listen` only by name.
+
+  `python tests/strings_plots_r82.py <csv folder> <plot folder>` draws the
+  plots (numpy, matplotlib). `python tests/strings_bridge_fit.py` (numpy,
+  scipy) repeats the fit of the bridge to the measurements in
+  `docs/Strings/data`. `make strings-diagnostics-r811` builds the earlier audit
+  of the frozen R8.1.1 engine.
 - **Otonal Quantizer** quantizes polyphonic pitch CV to selected h8-15
   pitches. ROOT and DENSITY determine the available harmony-table pitches;
   OMIT and clickable exclusions let you restrict the selection further.
@@ -173,7 +248,7 @@ The modules use harmonic-ratio tuning rather than 12-tone equal temperament.
 They are inspired by species counterpoint and Tenney's harmonic-space ideas,
 but do not enforce traditional counterpoint or voice-leading rules.
 
-The [manual](MANUAL.md) currently documents the other modules, including
+The [manual](MANUAL.md) covers Cantus, Quantizer and Generator, including
 their musical background and quick-start patches; Motive documentation is
 provided above and in the linked design and implementation reports.
 

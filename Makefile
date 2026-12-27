@@ -22,6 +22,19 @@ MOTIVE_R5C_DIAGNOSTICS_BINARY := build/motive-r5c-diagnostics
 MOTIVE_R6_TEST_BINARY := build/motive-r6-tests
 MOTIVE_R6_COMPARISON_BINARY := build/motive-r6-comparison
 MOTIVE_R6_EXAMPLES_BINARY := build/motive-r6-examples
+STRINGS_TEST_BINARY := build/strings-tests
+STRINGS_NULL_BINARY := build/strings-r7-null-test
+STRINGS_R8_NULL_BINARY := build/strings-r8-null-test
+STRINGS_R81_NULL_BINARY := build/strings-r81-null-test
+STRINGS_DIAGNOSTICS_BINARY := build/strings-diagnostics
+# Strings DSP is compiled with the same optimisation flags as the plugin so that the
+# diagnostics measure the code that Rack runs.
+STRINGS_FLAGS := -D_USE_MATH_DEFINES -std=c++11 -O3 -funsafe-math-optimizations -Wall -Wextra
+# The R7 null test uses strict IEEE arithmetic so both builds round identically.
+STRINGS_NULL_FLAGS := -D_USE_MATH_DEFINES -std=c++11 -O2 -ffp-contract=off -Wall -Wextra
+ifdef ARCH_X64
+STRINGS_FLAGS += -march=nehalem
+endif
 MOTIVE_ENGINE_SOURCES := src/motive.cpp src/motive_composer.cpp src/motive_r5b.cpp src/motive_variation.cpp src/motive_hierarchy.cpp src/motive_expression.cpp src/motive_performance.cpp
 ifdef ARCH_WIN
 WIN_THREAD_FLAGS := -static-libgcc -Wl,-Bstatic -lwinpthread -Wl,-Bdynamic
@@ -44,6 +57,11 @@ MOTIVE_R5C_DIAGNOSTICS_BINARY := $(MOTIVE_R5C_DIAGNOSTICS_BINARY).exe
 MOTIVE_R6_TEST_BINARY := $(MOTIVE_R6_TEST_BINARY).exe
 MOTIVE_R6_COMPARISON_BINARY := $(MOTIVE_R6_COMPARISON_BINARY).exe
 MOTIVE_R6_EXAMPLES_BINARY := $(MOTIVE_R6_EXAMPLES_BINARY).exe
+STRINGS_TEST_BINARY := $(STRINGS_TEST_BINARY).exe
+STRINGS_NULL_BINARY := $(STRINGS_NULL_BINARY).exe
+STRINGS_R8_NULL_BINARY := $(STRINGS_R8_NULL_BINARY).exe
+STRINGS_R81_NULL_BINARY := $(STRINGS_R81_NULL_BINARY).exe
+STRINGS_DIAGNOSTICS_BINARY := $(STRINGS_DIAGNOSTICS_BINARY).exe
 endif
 ifdef ARCH_LIN
 FLAGS += -pthread
@@ -208,7 +226,7 @@ endif
 	./build/motive-r5c-examples$(if $(ARCH_WIN),.exe,) build/r6/examples-r5c 3
 
 .PHONY: test
-test:
+test: test-strings
 	mkdir -p build
 	$(CXX) -D_USE_MATH_DEFINES -std=c++11 -O2 -Wall -Wextra -pthread -I$(RACK_DIR)/include -I$(RACK_DIR)/dep/include tests/test_cantus.cpp src/cantus.cpp $(TEST_LDFLAGS) -o $(TEST_BINARY)
 	$(CXX) -D_USE_MATH_DEFINES -std=c++11 -O2 -Wall -Wextra tests/test_quantizer.cpp src/quantizer.cpp src/registers.cpp src/harmony.cpp src/cantus.cpp $(TEST_LDFLAGS) -o $(QUANTIZER_TEST_BINARY)
@@ -228,6 +246,54 @@ endif
 	./$(MOTIVE_R5B_TEST_BINARY)
 	./$(MOTIVE_R6_TEST_BINARY)
 
+# Strings: the contract tests of the R8.2 engine; null tests that keep the frozen R8.1.1 reference
+# (tests/reference) identical to its own ancestors R7, R8 and R8.1 under strict IEEE arithmetic; and
+# the offline diagnostics of R8.2 (CSV measurements against R8.1.1, benchmarks, WAV listening
+# examples). STRINGS_SECTIONS selects a subset, comma separated.
+STRINGS_SOURCES := src/strings_dsp.cpp src/strings_performer.cpp src/strings_ranges.cpp
+STRINGS_R811 := tests/reference/strings_r811_dsp.cpp
+STRINGS_OUT ?= build/r82/diagnostics
+STRINGS_SECTIONS ?= all
+.PHONY: test-strings
+test-strings:
+	mkdir -p build
+	$(CXX) $(STRINGS_FLAGS) -pthread tests/test_strings.cpp $(STRINGS_SOURCES) $(STRINGS_R811) $(TEST_LDFLAGS) -o $(STRINGS_TEST_BINARY)
+	$(CXX) $(STRINGS_NULL_FLAGS) tests/test_strings_r7_null.cpp $(STRINGS_R811) tests/reference/strings_r7_dsp.cpp $(TEST_LDFLAGS) -o $(STRINGS_NULL_BINARY)
+	$(CXX) $(STRINGS_NULL_FLAGS) tests/test_strings_r8_null.cpp $(STRINGS_R811) tests/reference/strings_r8_dsp.cpp $(TEST_LDFLAGS) -o $(STRINGS_R8_NULL_BINARY)
+	$(CXX) $(STRINGS_NULL_FLAGS) tests/test_strings_r81_null.cpp $(STRINGS_R811) tests/reference/strings_r81_dsp.cpp $(TEST_LDFLAGS) -o $(STRINGS_R81_NULL_BINARY)
+ifdef CODESIGN
+	$(CODESIGN) $(STRINGS_TEST_BINARY)
+	$(CODESIGN) $(STRINGS_NULL_BINARY)
+	$(CODESIGN) $(STRINGS_R8_NULL_BINARY)
+	$(CODESIGN) $(STRINGS_R81_NULL_BINARY)
+endif
+	./$(STRINGS_TEST_BINARY)
+	./$(STRINGS_NULL_BINARY)
+	./$(STRINGS_R8_NULL_BINARY)
+	./$(STRINGS_R81_NULL_BINARY)
+
+.PHONY: strings-diagnostics
+strings-diagnostics:
+	mkdir -p build
+	$(CXX) $(subst c++11,c++14,$(STRINGS_FLAGS)) -pthread tests/strings_diagnostics_r82.cpp $(STRINGS_SOURCES) $(STRINGS_R811) $(TEST_LDFLAGS) $(if $(ARCH_WIN),-lpsapi,) -o $(STRINGS_DIAGNOSTICS_BINARY)
+ifdef CODESIGN
+	$(CODESIGN) $(STRINGS_DIAGNOSTICS_BINARY)
+endif
+
+.PHONY: strings-audit
+strings-audit: strings-diagnostics
+	mkdir -p $(STRINGS_OUT)/listening
+	./$(STRINGS_DIAGNOSTICS_BINARY) $(STRINGS_OUT) $(STRINGS_SECTIONS)
+
+# The studies of R7 to R8.1.1, kept reproducible on the frozen R8.1.1 engine.
+.PHONY: strings-diagnostics-r811
+strings-diagnostics-r811:
+	mkdir -p build
+	$(CXX) $(STRINGS_FLAGS) -pthread tests/strings_diagnostics.cpp $(STRINGS_R811) tests/reference/strings_r7_dsp.cpp tests/reference/strings_r8_dsp.cpp tests/reference/strings_r81_dsp.cpp $(TEST_LDFLAGS) -o build/strings-diagnostics-r811$(if $(ARCH_WIN),.exe,)
+ifdef CODESIGN
+	$(CODESIGN) build/strings-diagnostics-r811$(if $(ARCH_WIN),.exe,)
+endif
+
 ifdef ARCH_WIN
 .PHONY: test-motive-rack
 test-motive-rack:
@@ -238,4 +304,15 @@ ifdef CODESIGN
 	$(CODESIGN) build/motive-rack-tests.exe
 endif
 	PATH="$(RACK_RUNTIME_DIR):$$PATH" ./build/motive-rack-tests.exe
+
+# The Strings module inside Rack's engine (no window): presets, cables, bypass.
+.PHONY: test-strings-rack
+test-strings-rack:
+	@test -n "$(RACK_RUNTIME_DIR)" || (echo "Set RACK_RUNTIME_DIR to the installed Rack directory"; exit 1)
+	mkdir -p build
+	$(CXX) $(STRINGS_FLAGS) -Wno-unused-parameter -Wno-cpp -I$(RACK_DIR)/include -I$(RACK_DIR)/dep/include tests/test_strings_rack.cpp $(STRINGS_SOURCES) -L$(RACK_DIR) -lRack $(TEST_LDFLAGS) -o build/strings-rack-tests.exe
+ifdef CODESIGN
+	$(CODESIGN) build/strings-rack-tests.exe
+endif
+	PATH="$(RACK_RUNTIME_DIR):$$PATH" ./build/strings-rack-tests.exe
 endif

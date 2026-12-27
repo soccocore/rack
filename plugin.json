@@ -38,6 +38,12 @@
       "name": "Otonal Motive",
       "description": "Internally timed variations of an 8-15 otonal motive",
       "tags": ["Sequencer", "Random"]
+    },
+    {
+      "slug": "Strings",
+      "name": "Bowed Strings",
+      "description": "Physically modelled four-string cello with its own player, extended techniques and three operating ranges",
+      "tags": ["Physical modeling", "Synth voice", "Oscillator"]
     }
   ]
 }

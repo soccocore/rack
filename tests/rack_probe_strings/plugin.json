@@ -1,0 +1,23 @@
+{
+  "slug": "StringsProbe",
+  "name": "Strings host test",
+  "version": "2.0.0",
+  "license": "GPL-3.0-or-later",
+  "modules": [
+    {"slug": "Probe", "name": "Strings host test", "hidden": true},
+    {"slug": "ViewString", "name": "ViewString (live view for screenshots)"},
+    {"slug": "ViewDouble", "name": "ViewDouble (live view for screenshots)"},
+    {"slug": "ViewRange", "name": "ViewRange (live view for screenshots)"},
+    {"slug": "ViewRangeMix", "name": "ViewRangeMix (live view for screenshots)"},
+    {"slug": "ViewAdv01", "name": "ViewAdv01 (live view for screenshots)"},
+    {"slug": "ViewAdv02", "name": "ViewAdv02 (live view for screenshots)"},
+    {"slug": "ViewAdv03", "name": "ViewAdv03 (live view for screenshots)"},
+    {"slug": "ViewAdv04", "name": "ViewAdv04 (live view for screenshots)"},
+    {"slug": "ViewAdv05", "name": "ViewAdv05 (live view for screenshots)"},
+    {"slug": "ViewAdv06", "name": "ViewAdv06 (live view for screenshots)"},
+    {"slug": "ViewAdv07", "name": "ViewAdv07 (live view for screenshots)"},
+    {"slug": "ViewAdv08", "name": "ViewAdv08 (live view for screenshots)"},
+    {"slug": "ViewAdv09", "name": "ViewAdv09 (live view for screenshots)"},
+    {"slug": "ViewAdv10", "name": "ViewAdv10 (live view for screenshots)"}
+  ]
+}
